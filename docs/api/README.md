@@ -1,4 +1,4 @@
-# 🌐 USER SERVICE — REST API SPECIFICATION CATALOG (V3.3)
+# 🌐 USER SERVICE — REST API SPECIFICATION CATALOG (V3.4)
 
 > **Tác giả:** Trần Hoàng Vinh & AI Agent  
 > **Cổng Microservice:** `user-service:8001` | **Database:** `usermanagement_db:5433` | **API Gateway YARP:** `8080`  
@@ -7,24 +7,25 @@
 > **Phân quyền chuẩn:** 4 Fixed Roles (`ADMIN`, `STAFF`, `SELLER`, `BUYER`) — Bãi bỏ Dynamic RBAC  
 > **Quy chuẩn Định danh:** 1 User - 1 Primary Role strictly enforced & Segregation of Duties (SoD)  
 > **Cơ chế Quản lý 2 Nhánh:**
-> - `A_Active/User/`: **71 Web & Inbound APIs đã hoàn tất 100%** trong C# code & vượt qua 432/432 Tests.
-> - `B_none/`: **5 APIs thuộc Roadmap** đang chờ triển khai / Phase 2 / Inbound liên Service.
-> **Cập nhật lần cuối:** 2026-11-13 (Sessions, Avatar, Seller KYC & Report/Review Media Uploads)  
+> - `A_Active/User/`: **93 tài liệu đặc tả** bao phủ **101 API đang hoạt động** (98 Web & Inbound REST APIs + 3 Outbound REST APIs). Danh mục chi tiết đầy đủ xem tại [API_CHECKLIST.md](API_CHECKLIST.md).
+> - `B_none/`: **5 tài liệu bảo lưu** thuộc Roadmap / Phase 2 hoặc đã bãi bỏ/decouple theo kiến trúc mới.
+> **Cập nhật lần cuối:** 2026-11-30 (Đồng bộ với `API_CHECKLIST.md` & source code `User.Api/Controllers/`)  
 
 ---
 
 ## 📊 TIẾN ĐỘ THỰC HIỆN TỔNG QUAN
 
-| Nhóm Nghiệp Vụ | Tổng API | Đã xong `A_Active` | Chờ làm `B_none` | Ghi chú kiến trúc & Đối soát |
-| :--- | :---: | :---: | :---: | :--- |
-| **1. Xác thực & Quản lý Phiên (Auth Flow)** | 13 | **13** | 0 | Hoàn thành Register, Login, Refresh, Password, Test, Logout-all & Sessions (`GET/DELETE /me/sessions`). |
-| **2. Hồ sơ Cá nhân & Avatar (Profile Flow)** | 13 | **11** | 2 | Hoàn thành Me Profile, Safe Profile (`/users/{userId}`), Avatar (`POST/GET /me/avatar`, `GET /users/{userId}/avatar`), Uy tín & Policy. Còn Đổi Email (`USER-10`, `USER-11`). |
-| **3. Đăng ký & Quản lý Shop (Seller Flow)** | 11 | **11** | 0 | Hoàn thành Onboarding, OTP, Status, Profile, Public Shop, Upload Docs CCCD (`SELLER-03`), Suspend, Reactivate & Chi tiết Admin. |
-| **4. Quản trị User & Kỷ luật (Admin Flow)** | 20 | **19** | 1 | Hoàn thành CRUD Users, Ban/Unban, Roles SoD, Duyệt/Từ chối Shop, Danh sách/Chi tiết/Thu hồi Án phạt, Chỉnh Uy tín & System Configs. Còn Audit Logs |
-| **5. Giám Sát Hoạt Động (Health Check)** | 1 | **1** | 0 | Hoàn thành Endpoint `/health` phục vụ Docker & Gateway |
-| **6. Đánh giá & Tố cáo Vi phạm (Reviews & Reports)** | 10 | **10** | 0 | Hoàn thành Tạo/Xem/Ẩn Review, Nộp/Xem/Duyệt/Bác bỏ Report & Upload media đính kèm (`FILE-01`, `FILE-02`). |
-| **7. REST Nội bộ Service Gọi Đến (Inbound REST)** | 8 | **6** | 2 | Hoàn thành Gatekeeper permission-check, verify-bid-eligibility, batch-public-info, check-reputation, penalties, reputation-adjust. Còn Warehouse & Contact |
-| **TỔNG CỘNG WEB APIs** | **76 API** | **71** | **5** | **Toàn bộ 71 Web & Inbound APIs trong A_Active đã Verify 100% (432/432 Tests Pass)** |
+| Nhóm Nghiệp Vụ | Tổng API | Đã xong `[x]` | Chờ làm `[ ]` | Bãi bỏ `[-]` | Ghi chú kiến trúc & Đối soát |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **1. Xác thực & Quản lý Phiên (Auth Flow)** | 14 | **14** | 0 | 0 | Hoàn thành Register, Login, Google OAuth2, Refresh, Password, Test, Logout-all & Sessions (`GET/DELETE /me/sessions`). |
+| **2. Hồ sơ Cá nhân, Avatar & Địa chỉ (Profile Flow)** | 20 | **18** | 0 | **2** | Hoàn thành Me Profile, Safe Profile (`/users/{userId}`), Avatar (`POST/GET/DELETE /me/avatar`), 6 API Địa chỉ GHN (`/me/addresses*`), Uy tín & Policy. Bãi bỏ Đổi Email (`USER-10`, `USER-11`). |
+| **3. Đăng ký & Quản lý Shop (Seller Flow)** | 14 | **14** | 0 | 0 | Hoàn thành Onboarding, OTP, Status, Profile, Public Search/Shop, Upload Docs CCCD, Admin Sellers (`GET`, `warehouse/retry`, `GET {id}`, `suspend`, `reactivate`). |
+| **4. Quản trị User & Kỷ luật (Admin Flow)** | 22 | **21** | 0 | **1** | Hoàn thành CRUD Users, Ban/Unban, Gỡ Avatar, Roles SoD, Duyệt/Từ chối Shop, Án phạt, Chỉnh Uy tín & System Configs (`GET`, `history`, `PUT`). Bãi bỏ Audit Logs (`ADMIN-11`). |
+| **5. Giám Sát Hoạt Động (Health Check)** | 1 | **1** | 0 | 0 | Hoàn thành Endpoint `/health` phục vụ Docker & Gateway. |
+| **6. Đánh giá & Tố cáo Vi phạm (Reviews & Reports)** | 14 | **14** | 0 | 0 | Hoàn thành Eligibility, Tạo/Xem/Ẩn Review, Nộp/Xem/Chi tiết/Duyệt/Bác bỏ Report, Refund Retry & Upload file đính kèm (`FILE-01`, `FILE-02`). |
+| **7. REST Nội bộ Service Gọi Đến (Inbound REST)** | 18 | **16** | 0 | **2** | Hoàn thành Gatekeeper, Bid/Sell eligibility, Batch info, Penalties/Revoke, Reputation adjust, Auction payments/violations, Shop, Contact, Addresses, Audit sync. Bãi bỏ `INT-03`, `INT-05`. |
+| **8. REST Nội bộ UserService Gọi Đi (Outbound REST)** | 4 | **3** | 0 | **1** | Hoàn thành gọi Notification (`8007`) & Fulfillment (`8006`). Đã Decouple bãi bỏ gọi Wallet (`8008`). |
+| **TỔNG CỘNG USER SERVICE** | **107 API** | **101** | **0** | **6** | **98 Web & Inbound APIs + 3 Outbound APIs đã có đặc tả tại `A_Active/User/` (xem chi tiết tại [API_CHECKLIST.md](API_CHECKLIST.md)).** |
 
 ---
 
