@@ -29,6 +29,9 @@ public class SellerProfile : BaseEntity<Guid>
     /// </summary>
     public bool WarehouseReady { get; set; } = true;
 
+    public string? ShowcaseConfigJson { get; set; }
+    public DateTimeOffset? ShowcaseUpdatedAt { get; set; }
+
     // Navigation
     public User? User { get; set; }
     public User? ReviewedByUser { get; set; }

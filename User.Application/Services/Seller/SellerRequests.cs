@@ -133,3 +133,18 @@ public sealed record SellerDocumentFileInput(
     string FileName,
     string ContentType,
     long SizeBytes);
+
+public sealed class UpdateSellerShowcaseDto
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; } = true;
+
+    [JsonPropertyName("voucherSection")]
+    public SellerShowcaseVoucherSectionDto? VoucherSection { get; set; }
+
+    [JsonPropertyName("featuredSection")]
+    public SellerShowcaseFeaturedSectionDto? FeaturedSection { get; set; }
+
+    [JsonPropertyName("auctionSection")]
+    public SellerShowcaseAuctionSectionDto? AuctionSection { get; set; }
+}

@@ -943,6 +943,12 @@ namespace User.Infrastructure.Persistence.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
+                    b.Property<string>("ShowcaseConfigJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset?>("ShowcaseUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 

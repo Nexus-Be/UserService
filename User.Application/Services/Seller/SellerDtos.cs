@@ -1,6 +1,7 @@
 namespace User.Application.Services.Seller;
 
 using System;
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 public sealed record SellerOwnProfileResponseDto(
@@ -74,4 +75,50 @@ public sealed record AdminSellerListItemDto(
     [property: JsonPropertyName("districtId")] int DistrictId,
     [property: JsonPropertyName("createdAt")] DateTimeOffset CreatedAt,
     [property: JsonPropertyName("warehouseReady")] bool WarehouseReady = true
+);
+
+public sealed record SellerShowcasePinnedVoucherDto(
+    [property: JsonPropertyName("voucherId")] string VoucherId,
+    [property: JsonPropertyName("code")] string Code,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("scopeType")] string ScopeType,
+    [property: JsonPropertyName("discountType")] string DiscountType,
+    [property: JsonPropertyName("discountValue")] decimal DiscountValue,
+    [property: JsonPropertyName("minOrderAmount")] decimal MinOrderAmount,
+    [property: JsonPropertyName("maxDiscountAmount")] decimal? MaxDiscountAmount = null,
+    [property: JsonPropertyName("endsAt")] string? EndsAt = null,
+    [property: JsonPropertyName("badge")] string? Badge = null
+);
+
+public sealed record SellerShowcaseVoucherSectionDto(
+    [property: JsonPropertyName("title")] string Title,
+    [property: JsonPropertyName("description")] string Description,
+    [property: JsonPropertyName("pinnedVouchers")] IReadOnlyList<SellerShowcasePinnedVoucherDto> PinnedVouchers
+);
+
+public sealed record SellerShowcasePinnedProductDto(
+    [property: JsonPropertyName("productId")] string ProductId,
+    [property: JsonPropertyName("badge")] string Badge,
+    [property: JsonPropertyName("voucherCode")] string? VoucherCode = null
+);
+
+public sealed record SellerShowcaseFeaturedSectionDto(
+    [property: JsonPropertyName("title")] string Title,
+    [property: JsonPropertyName("pinnedProducts")] IReadOnlyList<SellerShowcasePinnedProductDto> PinnedProducts
+);
+
+public sealed record SellerShowcaseAuctionSectionDto(
+    [property: JsonPropertyName("enabled")] bool Enabled,
+    [property: JsonPropertyName("title")] string Title,
+    [property: JsonPropertyName("description")] string Description,
+    [property: JsonPropertyName("mode")] string Mode,
+    [property: JsonPropertyName("pinnedAuctionIds")] IReadOnlyList<string> PinnedAuctionIds
+);
+
+public sealed record SellerShowcaseConfigDto(
+    [property: JsonPropertyName("enabled")] bool Enabled,
+    [property: JsonPropertyName("voucherSection")] SellerShowcaseVoucherSectionDto VoucherSection,
+    [property: JsonPropertyName("featuredSection")] SellerShowcaseFeaturedSectionDto FeaturedSection,
+    [property: JsonPropertyName("auctionSection")] SellerShowcaseAuctionSectionDto AuctionSection,
+    [property: JsonPropertyName("updatedAt")] DateTimeOffset? UpdatedAt = null
 );

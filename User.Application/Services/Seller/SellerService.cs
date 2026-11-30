@@ -1986,4 +1986,308 @@ public sealed class SellerService : ISellerService
         _logger.LogInformation("[SELLER SUSPENSION EXPIRED] Automatically reactivated SellerProfile '{SellerId}' after temporary suspension expired.", sellerProfileId);
         return true;
     }
+
+    public async Task<SellerShowcaseConfigDto> GetSellerOwnShowcaseAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        if (userId == Guid.Empty)
+        {
+            throw new BusinessRuleValidationException("VAL_INVALID_INPUT", "User identifier is required.");
+        }
+
+        var sellerProfile = await _dbContext.SellerProfiles
+            .AsNoTracking()
+            .FirstOrDefaultAsync(sp => sp.UserId == userId, cancellationToken);
+
+        if (sellerProfile == null)
+        {
+            throw new DomainException("SELLER_NOT_FOUND", "Seller profile was not found for the current user.", 404);
+        }
+
+        return ParseShowcaseConfig(sellerProfile.ShowcaseConfigJson, sellerProfile.ShowcaseUpdatedAt);
+    }
+
+    public async Task<SellerShowcaseConfigDto> UpdateSellerOwnShowcaseAsync(
+        Guid userId,
+        UpdateSellerShowcaseDto dto,
+        CancellationToken cancellationToken = default)
+    {
+        if (userId == Guid.Empty)
+        {
+            throw new BusinessRuleValidationException("VAL_INVALID_INPUT", "User identifier is required.");
+        }
+
+        if (dto == null)
+        {
+            throw new BusinessRuleValidationException("VAL_INVALID_INPUT", "Showcase configuration payload is required.");
+        }
+
+        var sellerProfile = await _dbContext.SellerProfiles
+            .Include(sp => sp.User)
+            .FirstOrDefaultAsync(sp => sp.UserId == userId, cancellationToken);
+
+        if (sellerProfile == null)
+        {
+            throw new DomainException("SELLER_NOT_FOUND", "Seller profile was not found for the current user.", 404);
+        }
+
+        if (sellerProfile.User != null && sellerProfile.User.Status == UserStatus.Banned)
+        {
+            throw new DomainException("USER_BANNED", "User account has been banned.", 403);
+        }
+
+        if (sellerProfile.Status == SellerProfileStatus.Suspended)
+        {
+            await TryLiftExpiredSellerSuspensionAsync(sellerProfile.Id, userId, cancellationToken);
+        }
+
+        if (sellerProfile.Status == SellerProfileStatus.Suspended)
+        {
+            throw new DomainException("SELLER_SUSPENDED", "Seller shop is currently suspended.", 403);
+        }
+
+        if (sellerProfile.Status != SellerProfileStatus.Approved)
+        {
+            throw new DomainException("SELLER_NOT_APPROVED", "Seller profile is not approved yet.", 403);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var normalized = NormalizeAndValidateShowcase(dto, now);
+        var serialized = JsonSerializer.Serialize(normalized);
+        var oldConfig = sellerProfile.ShowcaseConfigJson;
+
+        sellerProfile.ShowcaseConfigJson = serialized;
+        sellerProfile.ShowcaseUpdatedAt = now;
+        sellerProfile.UpdatedAt = now;
+
+        _dbContext.AddAuditLog(
+            action: AuditAction.UserUpdate,
+            entityName: nameof(SellerProfile),
+            entityId: sellerProfile.Id.ToString(),
+            userId: userId.ToString(),
+            oldValues: oldConfig,
+            newValues: serialized,
+            changedColumns: new[] { nameof(SellerProfile.ShowcaseConfigJson), nameof(SellerProfile.ShowcaseUpdatedAt) });
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return normalized;
+    }
+
+    public async Task<SellerShowcaseConfigDto> GetPublicSellerShowcaseAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        if (id == Guid.Empty)
+        {
+            throw new BusinessRuleValidationException("VAL_INVALID_INPUT", "Seller or shop identifier is required.");
+        }
+
+        var sellerProfile = await _dbContext.SellerProfiles
+            .AsNoTracking()
+            .Include(sp => sp.User)
+            .FirstOrDefaultAsync(sp => (sp.Id == id || sp.UserId == id) && sp.Status == SellerProfileStatus.Approved, cancellationToken);
+
+        if (sellerProfile == null || sellerProfile.User == null || sellerProfile.User.IsDeleted || sellerProfile.User.Status != UserStatus.Active)
+        {
+            throw new DomainException("SELLER_NOT_FOUND", "Seller shop was not found.", 404);
+        }
+
+        return ParseShowcaseConfig(sellerProfile.ShowcaseConfigJson, sellerProfile.ShowcaseUpdatedAt);
+    }
+
+    private static SellerShowcaseConfigDto CreateDefaultShowcaseConfig(DateTimeOffset? updatedAt = null) =>
+        new(
+            Enabled: true,
+            VoucherSection: new SellerShowcaseVoucherSectionDto(
+                Title: "Ưu đãi & Voucher của gian hàng",
+                Description: string.Empty,
+                PinnedVouchers: Array.Empty<SellerShowcasePinnedVoucherDto>()),
+            FeaturedSection: new SellerShowcaseFeaturedSectionDto(
+                Title: "Sản phẩm Sale & Bán chạy nhất",
+                PinnedProducts: Array.Empty<SellerShowcasePinnedProductDto>()),
+            AuctionSection: new SellerShowcaseAuctionSectionDto(
+                Enabled: true,
+                Title: "Phiên đấu giá hôm nay của gian hàng",
+                Description: string.Empty,
+                Mode: "AUTO_TODAY",
+                PinnedAuctionIds: Array.Empty<string>()),
+            UpdatedAt: updatedAt);
+
+    private static SellerShowcaseConfigDto ParseShowcaseConfig(string? json, DateTimeOffset? updatedAt)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return CreateDefaultShowcaseConfig(updatedAt);
+        }
+
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<SellerShowcaseConfigDto>(json);
+            if (parsed == null)
+            {
+                return CreateDefaultShowcaseConfig(updatedAt);
+            }
+
+            var defaults = CreateDefaultShowcaseConfig(updatedAt);
+            return new SellerShowcaseConfigDto(
+                Enabled: parsed.Enabled,
+                VoucherSection: parsed.VoucherSection ?? defaults.VoucherSection,
+                FeaturedSection: parsed.FeaturedSection ?? defaults.FeaturedSection,
+                AuctionSection: parsed.AuctionSection ?? defaults.AuctionSection,
+                UpdatedAt: parsed.UpdatedAt ?? updatedAt);
+        }
+        catch (JsonException)
+        {
+            return CreateDefaultShowcaseConfig(updatedAt);
+        }
+    }
+
+    private static SellerShowcaseConfigDto NormalizeAndValidateShowcase(UpdateSellerShowcaseDto dto, DateTimeOffset updatedAt)
+    {
+        const int maxPinnedItems = 6;
+        var defaults = CreateDefaultShowcaseConfig(updatedAt);
+
+        var voucherInput = dto.VoucherSection ?? defaults.VoucherSection;
+        var voucherTitle = (voucherInput.Title ?? string.Empty).Trim();
+        if (voucherTitle.Length > 120)
+        {
+            throw new BusinessRuleValidationException("VAL_INVALID_INPUT", "Voucher section title must not exceed 120 characters.");
+        }
+        if (string.IsNullOrWhiteSpace(voucherTitle))
+        {
+            voucherTitle = defaults.VoucherSection.Title;
+        }
+
+        var voucherDesc = (voucherInput.Description ?? string.Empty).Trim();
+        if (voucherDesc.Length > 500)
+        {
+            throw new BusinessRuleValidationException("VAL_INVALID_INPUT", "Voucher section description must not exceed 500 characters.");
+        }
+
+        var rawVouchers = voucherInput.PinnedVouchers ?? Array.Empty<SellerShowcasePinnedVoucherDto>();
+        if (rawVouchers.Count > maxPinnedItems)
+        {
+            throw new BusinessRuleValidationException("VAL_INVALID_INPUT", "At most 6 pinned vouchers are allowed.");
+        }
+
+        var seenVoucherIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var normalizedVouchers = new List<SellerShowcasePinnedVoucherDto>();
+        foreach (var v in rawVouchers)
+        {
+            if (v == null || string.IsNullOrWhiteSpace(v.VoucherId) || string.IsNullOrWhiteSpace(v.Code))
+            {
+                throw new BusinessRuleValidationException("VAL_INVALID_INPUT", "Each pinned voucher must include voucherId and code.");
+            }
+            var vid = v.VoucherId.Trim();
+            if (!seenVoucherIds.Add(vid)) continue;
+
+            var badge = string.IsNullOrWhiteSpace(v.Badge) ? null : v.Badge.Trim().ToUpperInvariant();
+            if (badge != null && badge is not ("NEW" or "HOT" or "LIMITED"))
+            {
+                throw new BusinessRuleValidationException("VAL_INVALID_INPUT", "Pinned voucher badge must be NEW, HOT, or LIMITED.");
+            }
+
+            normalizedVouchers.Add(v with
+            {
+                VoucherId = vid,
+                Code = v.Code.Trim(),
+                Name = (v.Name ?? string.Empty).Trim(),
+                ScopeType = (v.ScopeType ?? string.Empty).Trim(),
+                DiscountType = (v.DiscountType ?? string.Empty).Trim(),
+                Badge = badge
+            });
+        }
+
+        var featuredInput = dto.FeaturedSection ?? defaults.FeaturedSection;
+        var featuredTitle = (featuredInput.Title ?? string.Empty).Trim();
+        if (featuredTitle.Length > 120)
+        {
+            throw new BusinessRuleValidationException("VAL_INVALID_INPUT", "Featured section title must not exceed 120 characters.");
+        }
+        if (string.IsNullOrWhiteSpace(featuredTitle))
+        {
+            featuredTitle = defaults.FeaturedSection.Title;
+        }
+
+        var rawProducts = featuredInput.PinnedProducts ?? Array.Empty<SellerShowcasePinnedProductDto>();
+        if (rawProducts.Count > maxPinnedItems)
+        {
+            throw new BusinessRuleValidationException("VAL_INVALID_INPUT", "At most 6 pinned products are allowed.");
+        }
+
+        var seenProductIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var normalizedProducts = new List<SellerShowcasePinnedProductDto>();
+        foreach (var p in rawProducts)
+        {
+            if (p == null || string.IsNullOrWhiteSpace(p.ProductId))
+            {
+                throw new BusinessRuleValidationException("VAL_INVALID_INPUT", "Each pinned product must include productId.");
+            }
+            var pid = p.ProductId.Trim();
+            if (!seenProductIds.Add(pid)) continue;
+
+            var badge = string.IsNullOrWhiteSpace(p.Badge) ? "SALE" : p.Badge.Trim().ToUpperInvariant();
+            if (badge is not ("SALE" or "PROMO" or "BESTSELLER" or "NEW"))
+            {
+                throw new BusinessRuleValidationException("VAL_INVALID_INPUT", "Pinned product badge must be SALE, PROMO, BESTSELLER, or NEW.");
+            }
+
+            var voucherCode = string.IsNullOrWhiteSpace(p.VoucherCode) ? null : p.VoucherCode.Trim();
+            if (voucherCode is { Length: > 64 })
+            {
+                throw new BusinessRuleValidationException("VAL_INVALID_INPUT", "Product voucher code must not exceed 64 characters.");
+            }
+
+            normalizedProducts.Add(new SellerShowcasePinnedProductDto(pid, badge, voucherCode));
+        }
+
+        var auctionInput = dto.AuctionSection ?? defaults.AuctionSection;
+        var auctionTitle = (auctionInput.Title ?? string.Empty).Trim();
+        if (auctionTitle.Length > 120)
+        {
+            throw new BusinessRuleValidationException("VAL_INVALID_INPUT", "Auction section title must not exceed 120 characters.");
+        }
+        if (string.IsNullOrWhiteSpace(auctionTitle))
+        {
+            auctionTitle = defaults.AuctionSection.Title;
+        }
+
+        var auctionDesc = (auctionInput.Description ?? string.Empty).Trim();
+        if (auctionDesc.Length > 500)
+        {
+            throw new BusinessRuleValidationException("VAL_INVALID_INPUT", "Auction section description must not exceed 500 characters.");
+        }
+
+        var auctionMode = string.IsNullOrWhiteSpace(auctionInput.Mode) ? "AUTO_TODAY" : auctionInput.Mode.Trim().ToUpperInvariant();
+        if (auctionMode is not ("AUTO_TODAY" or "PINNED"))
+        {
+            throw new BusinessRuleValidationException("VAL_INVALID_INPUT", "Auction section mode must be AUTO_TODAY or PINNED.");
+        }
+
+        var rawAuctionIds = auctionInput.PinnedAuctionIds ?? Array.Empty<string>();
+        if (rawAuctionIds.Count > maxPinnedItems)
+        {
+            throw new BusinessRuleValidationException("VAL_INVALID_INPUT", "At most 6 pinned auctions are allowed.");
+        }
+
+        var seenAuctionIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var normalizedAuctionIds = new List<string>();
+        foreach (var rawId in rawAuctionIds)
+        {
+            if (string.IsNullOrWhiteSpace(rawId)) continue;
+            var trimmed = rawId.Trim();
+            if (seenAuctionIds.Add(trimmed))
+            {
+                normalizedAuctionIds.Add(trimmed);
+            }
+        }
+
+        return new SellerShowcaseConfigDto(
+            Enabled: dto.Enabled,
+            VoucherSection: new SellerShowcaseVoucherSectionDto(voucherTitle, voucherDesc, normalizedVouchers),
+            FeaturedSection: new SellerShowcaseFeaturedSectionDto(featuredTitle, normalizedProducts),
+            AuctionSection: new SellerShowcaseAuctionSectionDto(auctionInput.Enabled, auctionTitle, auctionDesc, auctionMode, normalizedAuctionIds),
+            UpdatedAt: updatedAt);
+    }
 }

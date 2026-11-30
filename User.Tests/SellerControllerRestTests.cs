@@ -16,6 +16,7 @@ using User.Application.Models;
 using User.Application.Services.Seller;
 using User.Domain.Entities;
 using User.Domain.Enums;
+using User.Domain.Exceptions;
 using User.Application.Common.Models;
 using User.Infrastructure.Persistence;
 using Xunit;
@@ -644,5 +645,224 @@ public sealed class SellerControllerRestTests
         Assert.NotNull(filterContext.Result);
         var objResult = Assert.IsType<ObjectResult>(filterContext.Result);
         Assert.Equal(StatusCodes.Status403Forbidden, objResult.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetSellerOwnShowcase_WhenUnconfigured_Returns200WithDefaults()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var userId = Guid.NewGuid();
+        dbContext.Users.Add(new Domain.Entities.User
+        {
+            Id = userId,
+            Email = "showcase_default@test.com",
+            FirstName = "Shop",
+            LastName = "Owner",
+            PasswordHash = "hash",
+            Status = UserStatus.Active
+        });
+        dbContext.SellerProfiles.Add(new SellerProfile
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            ShopName = "Default Showcase Shop",
+            Hotline = "0901234567",
+            PickupAddress = "123 Cau Giay",
+            ProvinceId = 201,
+            DistrictId = 1442,
+            WardCode = "20101",
+            Status = SellerProfileStatus.Approved
+        });
+        await dbContext.SaveChangesAsync();
+
+        var controller = new SellerController(CreateSellerService(dbContext), NullLogger<SellerController>.Instance)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext()
+            }
+        };
+        controller.HttpContext.Request.Headers["x-user-id"] = userId.ToString();
+        controller.HttpContext.Request.Headers["x-user-roles"] = "seller";
+
+        var result = await controller.GetSellerOwnShowcase(CancellationToken.None);
+
+        var okResult = Assert.IsType<OkObjectResult>(result);
+        var dto = Assert.IsType<SellerShowcaseConfigDto>(okResult.Value);
+        Assert.True(dto.Enabled);
+        Assert.Empty(dto.VoucherSection.PinnedVouchers);
+        Assert.Empty(dto.FeaturedSection.PinnedProducts);
+        Assert.Equal("AUTO_TODAY", dto.AuctionSection.Mode);
+        Assert.Null(dto.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task UpdateAndGetPublicShowcase_ValidPayload_PersistsAndReturnsConfig()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var userId = Guid.NewGuid();
+        var shopId = Guid.NewGuid();
+        dbContext.Users.Add(new Domain.Entities.User
+        {
+            Id = userId,
+            Email = "showcase_save@test.com",
+            FirstName = "Shop",
+            LastName = "Owner",
+            PasswordHash = "hash",
+            Status = UserStatus.Active
+        });
+        dbContext.SellerProfiles.Add(new SellerProfile
+        {
+            Id = shopId,
+            UserId = userId,
+            ShopName = "Saved Showcase Shop",
+            Hotline = "0901234567",
+            PickupAddress = "123 Cau Giay",
+            ProvinceId = 201,
+            DistrictId = 1442,
+            WardCode = "20101",
+            Status = SellerProfileStatus.Approved
+        });
+        await dbContext.SaveChangesAsync();
+
+        var controller = new SellerController(CreateSellerService(dbContext), NullLogger<SellerController>.Instance)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext()
+            }
+        };
+        controller.HttpContext.Request.Headers["x-user-id"] = userId.ToString();
+        controller.HttpContext.Request.Headers["x-user-roles"] = "seller";
+
+        var request = new UpdateSellerShowcaseDto
+        {
+            Enabled = true,
+            VoucherSection = new SellerShowcaseVoucherSectionDto(
+                "Săn mã độc quyền",
+                "Áp dụng toàn gian hàng",
+                new[]
+                {
+                    new SellerShowcasePinnedVoucherDto(
+                        "v-1",
+                        "SHOP20",
+                        "Giảm 20k",
+                        "Shop",
+                        "FixedAmount",
+                        20000m,
+                        100000m,
+                        null,
+                        null,
+                        "hot")
+                }),
+            FeaturedSection = new SellerShowcaseFeaturedSectionDto(
+                "Sản phẩm nổi bật",
+                new[]
+                {
+                    new SellerShowcasePinnedProductDto("p-1", "bestseller", "SHOP20")
+                }),
+            AuctionSection = new SellerShowcaseAuctionSectionDto(
+                true,
+                "Đấu giá hôm nay",
+                "Phiên đặc biệt",
+                "pinned",
+                new[] { "a-1" })
+        };
+
+        var updateResult = await controller.UpdateSellerOwnShowcase(request, CancellationToken.None);
+        var updateOk = Assert.IsType<OkObjectResult>(updateResult);
+        var saved = Assert.IsType<SellerShowcaseConfigDto>(updateOk.Value);
+        Assert.NotNull(saved.UpdatedAt);
+        Assert.Equal("HOT", saved.VoucherSection.PinnedVouchers[0].Badge);
+        Assert.Equal("BESTSELLER", saved.FeaturedSection.PinnedProducts[0].Badge);
+        Assert.Equal("PINNED", saved.AuctionSection.Mode);
+
+        var publicByShop = Assert.IsType<OkObjectResult>(await controller.GetPublicSellerShowcase(shopId, CancellationToken.None));
+        var publicByShopDto = Assert.IsType<SellerShowcaseConfigDto>(publicByShop.Value);
+        Assert.Equal("Săn mã độc quyền", publicByShopDto.VoucherSection.Title);
+        Assert.Single(publicByShopDto.FeaturedSection.PinnedProducts);
+
+        var publicByUser = Assert.IsType<OkObjectResult>(await controller.GetPublicSellerShowcase(userId, CancellationToken.None));
+        var publicByUserDto = Assert.IsType<SellerShowcaseConfigDto>(publicByUser.Value);
+        Assert.Single(publicByUserDto.AuctionSection.PinnedAuctionIds);
+    }
+
+    [Fact]
+    public async Task UpdateSellerOwnShowcase_MoreThanSixPinnedProducts_ThrowsValidationException()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var userId = Guid.NewGuid();
+        dbContext.Users.Add(new Domain.Entities.User
+        {
+            Id = userId,
+            Email = "showcase_limit@test.com",
+            FirstName = "Shop",
+            LastName = "Owner",
+            PasswordHash = "hash",
+            Status = UserStatus.Active
+        });
+        dbContext.SellerProfiles.Add(new SellerProfile
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            ShopName = "Limit Showcase Shop",
+            Hotline = "0901234567",
+            PickupAddress = "123 Cau Giay",
+            ProvinceId = 201,
+            DistrictId = 1442,
+            WardCode = "20101",
+            Status = SellerProfileStatus.Approved
+        });
+        await dbContext.SaveChangesAsync();
+
+        var service = CreateSellerService(dbContext);
+        var request = new UpdateSellerShowcaseDto
+        {
+            Enabled = true,
+            FeaturedSection = new SellerShowcaseFeaturedSectionDto(
+                "Nổi bật",
+                System.Linq.Enumerable.Range(1, 7)
+                    .Select(i => new SellerShowcasePinnedProductDto($"p-{i}", "SALE", null))
+                    .ToList())
+        };
+
+        var ex = await Assert.ThrowsAsync<BusinessRuleValidationException>(() =>
+            service.UpdateSellerOwnShowcaseAsync(userId, request, CancellationToken.None));
+        Assert.Equal("VAL_INVALID_INPUT", ex.ErrorCode);
+    }
+
+    [Fact]
+    public async Task GetPublicSellerShowcase_PendingShop_ThrowsNotFound()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var userId = Guid.NewGuid();
+        var shopId = Guid.NewGuid();
+        dbContext.Users.Add(new Domain.Entities.User
+        {
+            Id = userId,
+            Email = "showcase_pending@test.com",
+            FirstName = "Shop",
+            LastName = "Owner",
+            PasswordHash = "hash",
+            Status = UserStatus.Active
+        });
+        dbContext.SellerProfiles.Add(new SellerProfile
+        {
+            Id = shopId,
+            UserId = userId,
+            ShopName = "Pending Showcase Shop",
+            Hotline = "0901234567",
+            PickupAddress = "123 Cau Giay",
+            ProvinceId = 201,
+            DistrictId = 1442,
+            WardCode = "20101",
+            Status = SellerProfileStatus.Pending
+        });
+        await dbContext.SaveChangesAsync();
+
+        var service = CreateSellerService(dbContext);
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            service.GetPublicSellerShowcaseAsync(shopId, CancellationToken.None));
+        Assert.Equal(404, ex.StatusCode);
     }
 }

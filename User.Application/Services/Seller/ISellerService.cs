@@ -174,4 +174,13 @@ public interface ISellerService
 
     /// <summary>Retries the warehouse of up to <paramref name="batchSize"/> approved sellers that are still missing one. Returns how many became ready.</summary>
     Task<int> RetryMissingWarehousesAsync(int batchSize, CancellationToken cancellationToken = default);
+
+    /// <summary>[Seller] Gets the storefront showcase configuration for the authenticated seller.</summary>
+    Task<SellerShowcaseConfigDto> GetSellerOwnShowcaseAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>[Seller] Updates the storefront showcase configuration for the authenticated seller.</summary>
+    Task<SellerShowcaseConfigDto> UpdateSellerOwnShowcaseAsync(Guid userId, UpdateSellerShowcaseDto dto, CancellationToken cancellationToken = default);
+
+    /// <summary>[Public] Gets the storefront showcase configuration for an approved and active seller shop.</summary>
+    Task<SellerShowcaseConfigDto> GetPublicSellerShowcaseAsync(Guid id, CancellationToken cancellationToken = default);
 }

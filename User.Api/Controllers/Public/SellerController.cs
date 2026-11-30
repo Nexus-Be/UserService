@@ -222,6 +222,56 @@ public sealed class SellerController : ControllerBase
         return Ok(result);
     }
 
+    /// <summary>Gets the storefront showcase configuration for the authenticated seller.</summary>
+    [HttpGet("showcase")]
+    [RequireRole("seller", "admin")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(SellerShowcaseConfigDto))]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetSellerOwnShowcase(CancellationToken cancellationToken)
+    {
+        if (!this.TryGetUserId(out var userId, out var authError))
+        {
+            return authError;
+        }
+
+        var result = await _sellerService.GetSellerOwnShowcaseAsync(userId, cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>Updates the storefront showcase configuration for the authenticated seller.</summary>
+    [HttpPut("showcase")]
+    [RequireRole("seller", "admin")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(SellerShowcaseConfigDto))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateSellerOwnShowcase(
+        [FromBody] UpdateSellerShowcaseDto request,
+        CancellationToken cancellationToken)
+    {
+        if (!this.TryGetUserId(out var userId, out var authError))
+        {
+            return authError;
+        }
+
+        var result = await _sellerService.UpdateSellerOwnShowcaseAsync(userId, request, cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>Gets the public storefront showcase configuration for an approved seller shop.</summary>
+    [HttpGet("{id:guid}/showcase")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(SellerShowcaseConfigDto))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetPublicSellerShowcase([FromRoute] Guid id, CancellationToken cancellationToken)
+    {
+        var result = await _sellerService.GetPublicSellerShowcaseAsync(id, cancellationToken);
+        return Ok(result);
+    }
+
     /// <summary>
     /// [Authenticated] Tải lên ảnh 2 mặt CCCD và Giấy phép kinh doanh phục vụ thẩm định hồ sơ mở Shop.
     /// </summary>

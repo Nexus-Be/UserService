@@ -62,7 +62,10 @@
 * `GET /api/v1/sellers/status`: Tra cứu tiến trình hồ sơ đăng ký seller của chính mình (Authenticated).
 * `GET /api/v1/sellers/profile`: Tra cứu hồ sơ người bán (Seller hoặc Admin).
 * `PATCH /api/v1/sellers/profile`: Cập nhật hồ sơ và địa chỉ kho người bán (Seller hoặc Admin).
+* `GET /api/v1/sellers/showcase`: Tra cứu cấu hình hiển thị đầu gian hàng của chính người bán (Seller hoặc Admin).
+* `PUT /api/v1/sellers/showcase`: Lưu cấu hình hiển thị đầu gian hàng (Banner đấu giá, Ô lớn voucher, sản phẩm nổi bật) của người bán (Seller hoặc Admin).
 * `GET /api/v1/sellers/{id}`: Tra cứu thông tin công khai gian hàng (Public).
+* `GET /api/v1/sellers/{id}/showcase`: Tra cứu cấu hình hiển thị đầu gian hàng công khai (Public).
 
 ---
 
