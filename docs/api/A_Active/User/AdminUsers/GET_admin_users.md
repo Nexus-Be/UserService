@@ -24,7 +24,8 @@
 | :--- | :--- | :--- | :---: | :--- | :--- |
 | `page` | Query | `int` | Không | Page number (Default: 1, Min: 1) | Tham số truy vấn |
 | `pageSize` | Query | `int` | Không | Items per page (Default: 20, Max: 100) | Tham số truy vấn |
-| `keyword` | Query | `string` | Không | Search by email, name or username | Tham số truy vấn |
+| `keyword` | Query | `string` | Không | Search by email, name, username, phone, or exact user ID (UUID) | Tham số truy vấn |
+| `userId` | Query | `Guid?` | Không | Exact filter by user ID (UUID) | Tham số truy vấn |
 | `role` | Query | `string` | Không | Filter by role code (e.g. Buyer, Seller, Admin) | Tham số truy vấn |
 | `status` | Query | `string` | Không | Filter by status (Active, PendingVerification, Banned) | Tham số truy vấn |
 

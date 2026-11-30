@@ -67,16 +67,7 @@ public sealed class AdminUsersController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, result);
     }
 
-    /// <summary>
-    /// [Admin] Tra cứu danh sách tài khoản người dùng toàn sàn có phân trang và bộ lọc linh hoạt.
-    /// </summary>
-    /// <param name="pagination">Thông số phân trang chuẩn: Page (mặc định 1) và PageSize (mặc định 10, tối đa 100).</param>
-    /// <param name="keyword">Từ khóa tìm kiếm theo Email, Username, Họ tên hoặc Số điện thoại.</param>
-    /// <param name="role">Lọc theo mã vai trò: buyer, seller, staff, admin.</param>
-    /// <param name="status">Lọc theo trạng thái tài khoản: Active, PendingVerification, Banned, Deleted.</param>
-    /// <param name="cancellationToken">Token hủy yêu cầu bất đồng bộ.</param>
-    /// <returns>Danh sách người dùng kèm siêu dữ liệu phân trang (Items, Total, Page, PageSize, TotalPages).</returns>
-    /// <response code="200">Trả về danh sách người dùng thành công.</response>
+    /// <summary>Lists user accounts with database pagination and optional filters.</summary>
     [HttpGet]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PagedData<AdminUserListItemDto>))]
     public async Task<IActionResult> ListUsers(
@@ -84,14 +75,15 @@ public sealed class AdminUsersController : ControllerBase
         [FromQuery] string? keyword = null,
         [FromQuery] string? role = null,
         [FromQuery] string? status = null,
+        [FromQuery] Guid? userId = null,
         CancellationToken cancellationToken = default)
     {
         var (safePage, safePageSize) = pagination.Normalize();
 
-        _logger.LogInformation("[REST Admin ListUsers] Page: {Page}, PageSize: {PageSize}, Keyword: '{Keyword}', Role: '{Role}', Status: '{Status}'",
-            safePage, safePageSize, keyword, role, status);
+        _logger.LogInformation("[REST Admin ListUsers] Page: {Page}, PageSize: {PageSize}, Keyword: '{Keyword}', UserId: '{UserId}', Role: '{Role}', Status: '{Status}'",
+            safePage, safePageSize, keyword, userId, role, status);
 
-        var result = await _adminUserService.GetUsersAsync(safePage, safePageSize, keyword, role, status, cancellationToken);
+        var result = await _adminUserService.GetUsersAsync(safePage, safePageSize, keyword, role, status, userId, cancellationToken);
 
         return Ok(result);
     }

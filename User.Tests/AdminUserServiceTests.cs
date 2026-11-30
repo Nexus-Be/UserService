@@ -333,6 +333,52 @@ public sealed class AdminUserServiceTests
     }
 
     [Fact]
+    public async Task GetUsersAsync_UserIdFilterAndUuidKeyword_ReturnsOnlyMatchingUser()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var service = new AdminUserService(dbContext, NullLogger<AdminUserService>.Instance);
+
+        var targetId = Guid.Parse("151a5e7c-ee2d-4daa-8538-b6f3b94618c0");
+        var otherId = Guid.Parse("54786612-7dc7-4143-b641-fb34532b33b3");
+
+        dbContext.Users.AddRange(
+            new User
+            {
+                Id = targetId,
+                Email = "target.user@nexus.local",
+                PasswordHash = "hash",
+                FirstName = "Target",
+                LastName = "User",
+                Status = UserStatus.Active
+            },
+            new User
+            {
+                Id = otherId,
+                Email = "other.user@nexus.local",
+                PasswordHash = "hash",
+                FirstName = "Other",
+                LastName = "User",
+                Status = UserStatus.Active
+            }
+        );
+        await dbContext.SaveChangesAsync();
+
+        var byUserId = await service.GetUsersAsync(userId: targetId, cancellationToken: CancellationToken.None);
+        Assert.Equal(1, byUserId.Pagination.TotalCount);
+        Assert.Single(byUserId.Items);
+        Assert.Equal(targetId.ToString(), byUserId.Items[0].Id);
+
+        var byUuidKeyword = await service.GetUsersAsync(keyword: targetId.ToString(), cancellationToken: CancellationToken.None);
+        Assert.Equal(1, byUuidKeyword.Pagination.TotalCount);
+        Assert.Single(byUuidKeyword.Items);
+        Assert.Equal(targetId.ToString(), byUuidKeyword.Items[0].Id);
+
+        var byMissingUserId = await service.GetUsersAsync(userId: Guid.NewGuid(), cancellationToken: CancellationToken.None);
+        Assert.Equal(0, byMissingUserId.Pagination.TotalCount);
+        Assert.Empty(byMissingUserId.Items);
+    }
+
+    [Fact]
     public async Task GetUsersAsync_RoleFilter_ReturnsOnlyMatchingRoleUsers()
     {
         using var dbContext = CreateInMemoryDbContext();

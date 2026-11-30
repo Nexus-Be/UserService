@@ -66,6 +66,7 @@ public sealed class SwaggerGenerationTests
         var parameterNames = operation.Parameters.Select(parameter => parameter.Name).ToList();
 
         Assert.Contains("pageSize", parameterNames);
+        Assert.Contains("userId", parameterNames);
         Assert.DoesNotContain("limit", parameterNames);
     }
 

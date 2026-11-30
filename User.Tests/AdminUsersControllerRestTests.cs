@@ -130,6 +130,53 @@ public sealed class AdminUsersControllerRestTests
     }
 
     [Fact]
+    public async Task ListUsers_WithUserIdFilter_ReturnsMatchingUserOnly()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var targetId = Guid.NewGuid();
+        var otherId = Guid.NewGuid();
+        dbContext.Users.AddRange(
+            new User
+            {
+                Id = targetId,
+                Email = "target.listed@nexus.local",
+                PasswordHash = "hash",
+                FirstName = "Target",
+                LastName = "User",
+                Status = UserStatus.Active
+            },
+            new User
+            {
+                Id = otherId,
+                Email = "other.listed@nexus.local",
+                PasswordHash = "hash",
+                FirstName = "Other",
+                LastName = "User",
+                Status = UserStatus.Active
+            }
+        );
+        await dbContext.SaveChangesAsync();
+
+        var adminService = new AdminUserService(dbContext, NullLogger<AdminUserService>.Instance);
+        var controller = new AdminUsersController(adminService, NullLogger<AdminUsersController>.Instance);
+        controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+
+        var result = await controller.ListUsers(
+            new PageQuery { Page = 1, PageSize = 10 },
+            keyword: null,
+            role: null,
+            status: null,
+            userId: targetId,
+            cancellationToken: CancellationToken.None);
+
+        var okResult = Assert.IsType<OkObjectResult>(result);
+        var pagedResult = Assert.IsType<PagedData<AdminUserListItemDto>>(okResult.Value);
+        Assert.Equal(1, pagedResult.Pagination.TotalCount);
+        Assert.Single(pagedResult.Items);
+        Assert.Equal(targetId.ToString(), pagedResult.Items[0].Id);
+    }
+
+    [Fact]
     public async Task GetUserDetail_ValidUserId_Returns200OkWithData()
     {
         using var dbContext = CreateInMemoryDbContext();

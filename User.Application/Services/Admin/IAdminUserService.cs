@@ -24,13 +24,14 @@ public interface IAdminUserService
     );
 
     /// <summary>
-    /// Tra cứu danh sách người dùng toàn sàn có phân trang và bộ lọc từ khóa/vai trò/trạng thái.
+    /// Tra cứu danh sách người dùng toàn sàn có phân trang và bộ lọc từ khóa/userId/vai trò/trạng thái.
     /// </summary>
     /// <param name="page">Trang hiện tại (bắt đầu từ 1).</param>
     /// <param name="limit">Số bản ghi mỗi trang (tối đa 100).</param>
-    /// <param name="keyword">Từ khóa tìm kiếm theo Email, Username, Họ tên, SĐT.</param>
+    /// <param name="keyword">Từ khóa tìm kiếm theo Email, Username, Họ tên, SĐT hoặc UUID chính xác.</param>
     /// <param name="role">Lọc theo mã vai trò (buyer, seller, staff, admin).</param>
     /// <param name="status">Lọc theo trạng thái tài khoản.</param>
+    /// <param name="userId">Lọc chính xác theo mã định danh người dùng (UUID).</param>
     /// <param name="cancellationToken">Token hủy yêu cầu bất đồng bộ.</param>
     /// <returns>Dữ liệu phân trang chứa danh sách người dùng và metadata.</returns>
     Task<PagedData<AdminUserListItemDto>> GetUsersAsync(
@@ -39,6 +40,7 @@ public interface IAdminUserService
         string? keyword = null,
         string? role = null,
         string? status = null,
+        Guid? userId = null,
         CancellationToken cancellationToken = default
     );
 

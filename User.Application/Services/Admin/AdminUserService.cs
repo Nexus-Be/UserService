@@ -286,6 +286,7 @@ public sealed class AdminUserService : IAdminUserService
         string? keyword = null,
         string? role = null,
         string? status = null,
+        Guid? userId = null,
         CancellationToken cancellationToken = default)
     {
         var (safePage, safeLimit) = PaginationConstants.Normalize(page, limit);
@@ -299,11 +300,20 @@ public sealed class AdminUserService : IAdminUserService
             .Include(u => u.SellerProfile)
             .AsQueryable();
 
+        // 0. Exact UserId filter
+        if (userId.HasValue && userId.Value != Guid.Empty)
+        {
+            query = query.Where(u => u.Id == userId.Value);
+        }
+
         // 1. Keyword search
         if (!string.IsNullOrWhiteSpace(keyword))
         {
-            var trimmedKeyword = keyword.Trim().ToLower();
+            var rawKeyword = keyword.Trim();
+            var trimmedKeyword = rawKeyword.ToLower();
+            var hasParsedKeywordId = Guid.TryParse(rawKeyword, out var parsedKeywordUserId);
             query = query.Where(u =>
+                (hasParsedKeywordId && u.Id == parsedKeywordUserId) ||
                 u.Email.ToLower().Contains(trimmedKeyword) ||
                 u.FirstName.ToLower().Contains(trimmedKeyword) ||
                 u.LastName.ToLower().Contains(trimmedKeyword) ||
