@@ -845,18 +845,6 @@ public sealed class SellerService : ISellerService
                 userId: reviewerId?.ToString());
         }
 
-        // Revoke all active refresh tokens for the user to force token rotation to 'seller' role
-        var activeTokens = await _dbContext.RefreshTokens
-            .Where(t => t.UserId == sellerProfile.UserId && !t.IsRevoked)
-            .ToListAsync(cancellationToken);
-
-        foreach (var token in activeTokens)
-        {
-            token.IsRevoked = true;
-            token.RevokedAt = DateTimeOffset.UtcNow;
-            token.UpdatedAt = DateTimeOffset.UtcNow;
-        }
-
         // 2. Update SellerProfile status and initialize isolated SellerScore (50 - Standard)
         sellerProfile.Status = SellerProfileStatus.Approved;
         sellerProfile.ReviewedBy = reviewerId;

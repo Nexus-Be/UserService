@@ -1110,6 +1110,15 @@ public sealed class SellerServiceTests
             Status = SellerProfileStatus.Pending
         };
         dbContext.SellerProfiles.Add(profile);
+        var activeToken = new RefreshToken
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            SessionId = Guid.NewGuid(),
+            TokenHash = "seller-approval-test-token",
+            ExpiresAt = DateTimeOffset.UtcNow.AddDays(1)
+        };
+        dbContext.RefreshTokens.Add(activeToken);
         await dbContext.SaveChangesAsync();
 
         var staffId = Guid.NewGuid();
@@ -1135,6 +1144,7 @@ public sealed class SellerServiceTests
         // Verify Role SELLER was granted to user
         var updatedUser = await dbContext.Users.FindAsync(userId);
         Assert.Equal(roleId, updatedUser!.RoleId);
+        Assert.False((await dbContext.RefreshTokens.FindAsync(activeToken.Id))!.IsRevoked);
 
         // Verify AuditLog
         var audit = await dbContext.AuditLogs.FirstOrDefaultAsync(a => a.EntityId == regId.ToString() && a.Action == AuditAction.SellerApprove);
