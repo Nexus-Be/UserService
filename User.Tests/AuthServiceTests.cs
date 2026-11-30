@@ -26,12 +26,26 @@ public sealed class AuthServiceTests
         return new AppDbContext(options);
     }
 
-    [Fact]
-    public async Task RegisterAsync_creates_user_with_pending_verification_and_buyer_role()
+    [Theory]
+    [InlineData(null, 50, TrustLevel.Standard)]
+    [InlineData("82", 82, TrustLevel.Good)]
+    [InlineData("0", 0, TrustLevel.Untrusted)]
+    [InlineData("101", 50, TrustLevel.Standard)]
+    public async Task RegisterAsync_creates_user_with_pending_verification_and_buyer_role(string? configuredScore, int expectedScore, TrustLevel expectedLevel)
     {
         using var dbContext = CreateInMemoryDbContext();
         var otpService = new TestRedisOtpService();
         var authService = new AuthService(dbContext, otpService, NullLogger<AuthService>.Instance);
+        if (configuredScore is not null)
+        {
+            dbContext.SystemConfigs.Add(new Domain.Entities.SystemConfig
+            {
+                ConfigKey = "DEFAULT_REPUTATION_SCORE",
+                ConfigValue = configuredScore,
+                DataType = ConfigDataType.Int
+            });
+            await dbContext.SaveChangesAsync();
+        }
 
         var dto = new RegisterDto(
             Email: "buyer01@nexus.local",
@@ -47,6 +61,10 @@ public sealed class AuthServiceTests
         Assert.Equal("buyer01@nexus.local", user.Email);
         Assert.Equal(UserStatus.PendingVerification, user.Status);
         Assert.True(BCrypt.Net.BCrypt.Verify("Password123!", user.PasswordHash));
+        var reputation = await dbContext.ReputationScores.SingleAsync(row => row.UserId == user.Id);
+        Assert.Equal(expectedScore, reputation.CurrentScore);
+        Assert.Equal(expectedLevel, reputation.TrustLevel);
+        Assert.Equal(50, reputation.SellerScore);
 
         // Verify OTP is saved in Redis
         var savedOtp = await otpService.GetOtpAsync("buyer01@nexus.local");
@@ -1866,6 +1884,13 @@ public sealed class AuthServiceTests
     public async Task LoginWithGoogleAsync_creates_new_buyer_user_with_reputation_and_audit_log_and_returns_tokens()
     {
         using var dbContext = CreateInMemoryDbContext();
+        dbContext.SystemConfigs.Add(new Domain.Entities.SystemConfig
+        {
+            ConfigKey = "DEFAULT_REPUTATION_SCORE",
+            ConfigValue = "92",
+            DataType = ConfigDataType.Int
+        });
+        await dbContext.SaveChangesAsync();
         var otpService = new TestRedisOtpService();
         var jwtGenerator = new TestJwtTokenGenerator();
         var firebaseService = new TestFirebaseAuthService(_ => new FirebaseUserClaims(
@@ -1908,8 +1933,8 @@ public sealed class AuthServiceTests
 
         var reputation = await dbContext.ReputationScores.FirstOrDefaultAsync(r => r.UserId == savedUser.Id);
         Assert.NotNull(reputation);
-        Assert.Equal(50, reputation.CurrentScore);
-        Assert.Equal(TrustLevel.Standard, reputation.TrustLevel);
+        Assert.Equal(92, reputation.CurrentScore);
+        Assert.Equal(TrustLevel.Excellent, reputation.TrustLevel);
 
         var auditLog = await dbContext.AuditLogs.FirstOrDefaultAsync(a => a.EntityId == savedUser.Id.ToString());
         Assert.NotNull(auditLog);

@@ -225,19 +225,10 @@ public sealed class AdminUserService : IAdminUserService
         newUser.Role = roleEntity;
         var assignedRoleNames = new List<string> { roleEntity.RoleName.ToLowerInvariant() };
 
-        // 9. Initialize default reputation score (50 - Standard)
-        _dbContext.ReputationScores.Add(new ReputationScore
-        {
-            Id = Guid.NewGuid(),
-            UserId = newUser.Id,
-            CurrentScore = 50,
-            TrustLevel = TrustLevel.Standard,
-            TotalPositiveReviews = 0,
-            TotalNegativeReviews = 0,
-            PenaltyCount = 0,
-            CreatedAt = DateTimeOffset.UtcNow,
-            UpdatedAt = DateTimeOffset.UtcNow
-        });
+        var reputation = await InitialBuyerReputation.CreateAsync(_dbContext, newUser.Id, cancellationToken);
+        reputation.CreatedAt = newUser.CreatedAt;
+        reputation.UpdatedAt = newUser.UpdatedAt;
+        _dbContext.ReputationScores.Add(reputation);
 
         // 10. Record audit log
         _dbContext.AddAuditLog(

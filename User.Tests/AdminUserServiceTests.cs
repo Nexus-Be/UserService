@@ -45,6 +45,13 @@ public sealed class AdminUserServiceTests
     {
         using var dbContext = CreateInMemoryDbContext();
         await SeedSystemRolesAsync(dbContext);
+        dbContext.SystemConfigs.Add(new SystemConfig
+        {
+            ConfigKey = "DEFAULT_REPUTATION_SCORE",
+            ConfigValue = "45",
+            DataType = ConfigDataType.Int
+        });
+        await dbContext.SaveChangesAsync();
         var service = new AdminUserService(dbContext, NullLogger<AdminUserService>.Instance);
 
         var adminId = Guid.NewGuid();
@@ -89,8 +96,8 @@ public sealed class AdminUserServiceTests
         // Verify ReputationScore initialized
         var repScore = await dbContext.ReputationScores.FirstOrDefaultAsync(r => r.UserId == userId);
         Assert.NotNull(repScore);
-        Assert.Equal(50, repScore.CurrentScore);
-        Assert.Equal(TrustLevel.Standard, repScore.TrustLevel);
+        Assert.Equal(45, repScore.CurrentScore);
+        Assert.Equal(TrustLevel.Probation, repScore.TrustLevel);
 
         // Verify AuditLog
         var audit = await dbContext.AuditLogs.FirstOrDefaultAsync(a => a.EntityId == userId.ToString() && a.Action == AuditAction.RoleAssign);

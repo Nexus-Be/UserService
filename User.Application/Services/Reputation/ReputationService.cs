@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using User.Application.Common;
 using User.Application.Common.Extensions;
+using User.Application.Common.Helpers;
 using User.Application.Common.Models;
 using User.Application.Interfaces;
 using User.Domain.Constants;
@@ -204,7 +205,7 @@ public sealed class ReputationService : IReputationService
             || !bool.TryParse(enfVal, out var parsedEnf)
             || parsedEnf;
 
-        var initialScore = ParseConfigInt(configs, "DEFAULT_REPUTATION_SCORE", ReputationRules.DefaultInitialScore);
+        var initialScore = InitialBuyerReputation.ParseScore(configs.GetValueOrDefault(InitialBuyerReputation.ConfigKey));
         var minBid = ParseConfigInt(configs, "AUCTION_MIN_REPUTATION_BID", ReputationRules.DefaultMinScoreToBid);
         var minSell = ParseConfigInt(configs, "AUCTION_MIN_REPUTATION_CREATE", ReputationRules.DefaultMinScoreToSell);
         var paymentTimeout = ParseConfigInt(configs, "PAYMENT_TIMEOUT_PENALTY_SCORE", Math.Abs(ReputationRules.PaymentTimeoutPenalty));

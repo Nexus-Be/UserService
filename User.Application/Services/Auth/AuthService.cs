@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using User.Application.Common.Extensions;
+using User.Application.Common.Helpers;
 using User.Application.Interfaces;
 using User.Application.Models;
 using User.Domain.Entities;
@@ -166,14 +167,7 @@ public class AuthService : IAuthService
             user.RoleId = buyerRole.Id;
             user.Role = buyerRole;
 
-            // Initialize default reputation score (Standard: 50 points)
-            _dbContext.ReputationScores.Add(new ReputationScore
-            {
-                Id = Guid.NewGuid(),
-                UserId = userId,
-                CurrentScore = 50,
-                TrustLevel = TrustLevel.Standard
-            });
+            _dbContext.ReputationScores.Add(await InitialBuyerReputation.CreateAsync(_dbContext, userId, cancellationToken));
 
             _logger.LogInformation("New user registration initiated for '{Email}' with PendingVerification status and Buyer role.", email);
         }
@@ -709,7 +703,7 @@ public class AuthService : IAuthService
             };
 
             _dbContext.Users.Add(user);
-            _dbContext.ReputationScores.Add(ReputationScore.CreateDefault(userId));
+            _dbContext.ReputationScores.Add(await InitialBuyerReputation.CreateAsync(_dbContext, userId, cancellationToken));
             _dbContext.AddAuditLog(
                 AuditAction.UserCreate,
                 nameof(User),
