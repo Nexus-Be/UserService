@@ -28,6 +28,9 @@ public sealed record SellerOwnProfileResponseDto(
 
 public sealed class UpdateSellerOwnProfileDto
 {
+    [JsonPropertyName("identityCardNumber")]
+    public string? IdentityCardNumber { get; set; }
+
     [JsonPropertyName("shopName")]
     public string? ShopName { get; set; }
 

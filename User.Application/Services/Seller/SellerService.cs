@@ -1167,6 +1167,31 @@ public sealed class SellerService : ISellerService
             throw new DomainException("USER_BANNED", "User account has been banned.");
         }
 
+        var owner = sellerProfile.User;
+        var identityCard = dto.IdentityCardNumber?.Trim();
+        var identityChanged = identityCard is not null && identityCard != owner?.IdentifyNumber;
+        if (identityCard is not null &&
+            (identityCard.Length is not (9 or 12) || identityCard.Any(character => character is < '0' or > '9')))
+        {
+            throw new BusinessRuleValidationException("VAL_INVALID_IDENTITY_CARD", "Identity card number must contain 9 or 12 digits.");
+        }
+
+        if (identityChanged)
+        {
+            if (owner is null || owner.IsDeleted || owner.Status == UserStatus.Deleted)
+            {
+                throw new DomainException("USER_NOT_FOUND", "User account not found.", 404);
+            }
+
+            if (await _dbContext.Users.AnyAsync(u => u.Id != userId && u.IdentifyNumber == identityCard && u.SellerProfile != null, cancellationToken))
+            {
+                throw new DomainException("IDENTITY_CARD_ALREADY_USED", "This identity card number has already been registered with another seller shop.", 409);
+            }
+
+            owner.IdentifyNumber = identityCard;
+            owner.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+
         // A changed pickup chain (province, district, ward) is saved only when the GHN lists confirm it; with no trusted GHN source the update
         // is 503 and nothing changes. A change of name, hotline or street alone is not held up by the lists.
         var newProvinceId = dto.ProvinceId is > 0 ? dto.ProvinceId.Value : sellerProfile.ProvinceId;
@@ -1285,7 +1310,8 @@ public sealed class SellerService : ISellerService
                 pickupAddress = sellerProfile.PickupAddress,
                 provinceId = sellerProfile.ProvinceId,
                 districtId = sellerProfile.DistrictId,
-                wardCode = sellerProfile.WardCode
+                wardCode = sellerProfile.WardCode,
+                identityCardChanged = identityChanged
             },
             userId: userId.ToString());
 

@@ -1421,7 +1421,8 @@ public sealed class SellerServiceTests
         {
             ShopName = "Updated Shop Name",
             Hotline = "0902222222",
-            PickupAddress = "New Pickup Address"
+            PickupAddress = "New Pickup Address",
+            IdentityCardNumber = "012345678901"
         };
 
         var response = await service.UpdateSellerOwnProfileAsync(userId, updateDto, CancellationToken.None);
@@ -1433,6 +1434,7 @@ public sealed class SellerServiceTests
         Assert.Equal("Updated Shop Name", updated!.ShopName);
         Assert.Equal("0902222222", updated.Hotline);
         Assert.Equal("New Pickup Address", updated.PickupAddress);
+        Assert.Equal("012345678901", (await dbContext.Users.FindAsync(userId))!.IdentifyNumber);
 
         // Verify AuditLog
         var audit = await dbContext.AuditLogs.FirstOrDefaultAsync(a => a.EntityId == profileId.ToString() && a.Action == AuditAction.UserUpdate);

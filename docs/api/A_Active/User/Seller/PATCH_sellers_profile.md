@@ -35,6 +35,7 @@ public sealed class UpdateSellerOwnProfileDto
     public int? ProvinceId { get; set; }
     public int? DistrictId { get; set; }
     public string? WardCode { get; set; }
+    public string? IdentityCardNumber { get; set; }
 }
 ```
 - **JSON Request Body mẫu (camelCase):**
@@ -87,6 +88,10 @@ public sealed record SellerOwnProfileUpdatedResponseDto(
 | `403 Forbidden` | `FORBIDDEN` | `You do not have permission to access or modify this resource.` | Missing seller or admin role |
 | `404 Not Found` | `SELLER_NOT_FOUND` | `Seller profile was not found for the current user.` | Seller profile does not exist |
 | `409 Conflict` | `SHOP_NAME_TAKEN` | `Shop name is already taken.` | Updated shop name is already used by another seller |
+| `400 Bad Request` | `VAL_INVALID_IDENTITY_CARD` | `Identity card number must contain 9 or 12 digits.` | The supplied identification number has an invalid format |
+| `409 Conflict` | `IDENTITY_CARD_ALREADY_USED` | `This identity card number has already been registered with another seller shop.` | The number belongs to another seller |
+
+`identityCardNumber` is optional and accepts a new CCCD or CMND for the authenticated seller. An identity-only update leaves pickup information intact. The response omits the number. The audit record indicates whether the number changed.
 
 ---
 
