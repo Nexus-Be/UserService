@@ -66,6 +66,17 @@ public sealed record InternalReputationAdjustResponse
     public string NewTrustLevel { get; init; } = string.Empty;
 }
 
+public sealed record SyncProductReviewReputationResponse
+{
+    public Guid SellerId { get; init; }
+    public Guid ReviewId { get; init; }
+    public int PreviousScore { get; init; }
+    public int NewScore { get; init; }
+    public int AppliedDelta { get; init; }
+    public bool CooldownSuppressed { get; init; }
+    public string NewTrustLevel { get; init; } = string.Empty;
+}
+
 public sealed record InternalPenaltyRevokeResponse
 {
     public Guid UserId { get; init; }

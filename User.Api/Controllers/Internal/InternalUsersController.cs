@@ -221,6 +221,20 @@ public sealed class InternalUsersController : ControllerBase
         return Ok(result);
     }
 
+    /// <summary>Synchronizes seller reputation with the latest lifecycle state of a product review from CatalogService.</summary>
+    [HttpPost("product-review-reputation")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(SyncProductReviewReputationResponse))]
+    public async Task<ActionResult<SyncProductReviewReputationResponse>> SyncProductReviewReputation(
+        [FromBody] SyncProductReviewReputationRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        _logger.LogInformation(
+            "[Internal ProductReviewReputation] Syncing reputation for SellerId: '{SellerId}', ReviewId: '{ReviewId}', Status: '{Status}', Rating: {Rating}",
+            request.SellerId, request.ReviewId, request.Status, request.RatingStar);
+        var result = await _internalUserService!.SyncProductReviewReputationAsync(request, cancellationToken);
+        return Ok(result);
+    }
+
     /// <summary>Withdraws the penalty of a refused delivery: gives back the points really taken, once per sub-order, and blocks a penalty that arrives later.</summary>
     [HttpPost("reputation-penalty-revoke")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(InternalPenaltyRevokeResponse))]

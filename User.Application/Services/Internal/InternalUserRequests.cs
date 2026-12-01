@@ -75,6 +75,26 @@ public sealed record InternalReputationAdjustRequest
     public string? Note { get; init; }
 }
 
+public sealed record SyncProductReviewReputationRequest
+{
+    [Required(ErrorMessage = "Seller ID is required.")]
+    public Guid SellerId { get; init; }
+
+    public Guid BuyerId { get; init; }
+    public Guid ProductId { get; init; }
+    public Guid OrderId { get; init; }
+
+    [Required(ErrorMessage = "Review ID is required.")]
+    public Guid ReviewId { get; init; }
+
+    [Range(1, 5, ErrorMessage = "Rating star must be between 1 and 5.")]
+    public short RatingStar { get; init; }
+
+    /// <summary>"Published" | "Hidden" | "Deleted"</summary>
+    [Required(ErrorMessage = "Status is required.")]
+    public string Status { get; init; } = "Published";
+}
+
 public sealed record InternalPenaltyRevokeRequest
 {
     [Required(ErrorMessage = "User ID is required.")]

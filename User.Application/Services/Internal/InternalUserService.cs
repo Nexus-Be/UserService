@@ -647,6 +647,199 @@ public sealed class InternalUserService : IInternalUserService
         return result;
     }
 
+    public async Task<SyncProductReviewReputationResponse> SyncProductReviewReputationAsync(
+        SyncProductReviewReputationRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request.SellerId == Guid.Empty || request.ReviewId == Guid.Empty)
+        {
+            throw new DomainException("VAL_INVALID_INPUT", "SellerId and ReviewId are required.", 400);
+        }
+
+        if (request.RatingStar is < 1 or > 5)
+        {
+            throw new DomainException("VAL_INVALID_INPUT", "RatingStar must be between 1 and 5.", 400);
+        }
+
+        var normalizedStatus = request.Status?.Trim() ?? string.Empty;
+        var canonicalStatus = normalizedStatus.ToLowerInvariant() switch
+        {
+            "published" => "Published",
+            "hidden" => "Hidden",
+            "deleted" => "Deleted",
+            _ => throw new DomainException("VAL_INVALID_INPUT", "Status must be Published, Hidden, or Deleted.", 400)
+        };
+
+        await using var transaction = await BeginRelationalTransactionAsync(cancellationToken);
+        await _dbContext.LockAuctionPaymentAsync(request.SellerId, Guid.Empty, cancellationToken);
+
+        var user = await _dbContext.Users
+            .Include(u => u.ReputationScore)
+            .FirstOrDefaultAsync(u => u.Id == request.SellerId, cancellationToken)
+            ?? throw new DomainException("USER_NOT_FOUND", "User account was not found for the specified identifier.", 404);
+
+        var repScore = EnsureReputationScore(user);
+        var baseRef = $"product-review:{request.ReviewId:D}";
+        var seqPrefix = baseRef + ":seq:";
+
+        var rawLogs = await _dbContext.ReputationLogs
+            .AsNoTracking()
+            .Where(l =>
+                l.UserId == request.SellerId &&
+                l.TargetRole == TargetRole.Seller &&
+                l.ReferenceType == ReferenceType.Order &&
+                l.ReferenceId != null &&
+                (l.ReferenceId == baseRef || l.ReferenceId.StartsWith(seqPrefix)))
+            .ToListAsync(cancellationToken);
+
+        var reviewLogs = rawLogs
+            .OrderBy(l => l.CreatedAt)
+            .ThenBy(l => ParseProductReviewSeq(l.ReferenceId, seqPrefix))
+            .ToList();
+
+        var netApplied = reviewLogs.Sum(l => l.ChangeAmount);
+        var lastLog = reviewLogs.LastOrDefault();
+        var prevPolarity = ParsePolarityFromLog(lastLog);
+
+        var isPublished = string.Equals(canonicalStatus, "Published", StringComparison.Ordinal);
+        var newPolarity = isPublished
+            ? (request.RatingStar >= 4 ? 1 : (request.RatingStar <= 2 ? -1 : 0))
+            : 0;
+
+        var now = DateTimeOffset.UtcNow;
+        var targetDelta = isPublished ? ReputationRules.GetReviewScoreDelta(request.RatingStar) : 0;
+        var cooldownSuppressed = false;
+
+        if (targetDelta > 0)
+        {
+            var alreadyRewardedForThisReview = reviewLogs.Any(l => l.ChangeAmount > 0);
+            if (!alreadyRewardedForThisReview && request.BuyerId != Guid.Empty)
+            {
+                var cooldownDays = await GetThresholdScoreAsync(
+                    "ANTI_FARMING_COOLDOWN_DAYS",
+                    ReputationRules.AntiFarmingCooldownDays,
+                    cancellationToken);
+                var cutoff = now.AddDays(-cooldownDays);
+
+                var recentlyRewardedFromBuyer = await _dbContext.ReputationLogs
+                    .AsNoTracking()
+                    .AnyAsync(l =>
+                        l.UserId == request.SellerId &&
+                        l.TargetRole == TargetRole.Seller &&
+                        l.PartnerUserId == request.BuyerId &&
+                        l.Reason == ReputationChangeReason.PositiveReview &&
+                        l.ChangeAmount > 0 &&
+                        l.CreatedAt >= cutoff,
+                        cancellationToken);
+
+                if (recentlyRewardedFromBuyer)
+                {
+                    targetDelta = 0;
+                    cooldownSuppressed = true;
+                }
+            }
+        }
+
+        var diff = targetDelta - netApplied;
+
+        if (diff == 0 && prevPolarity == newPolarity && reviewLogs.Count > 0)
+        {
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+
+            return new SyncProductReviewReputationResponse
+            {
+                SellerId = request.SellerId,
+                ReviewId = request.ReviewId,
+                PreviousScore = repScore.SellerScore,
+                NewScore = repScore.SellerScore,
+                AppliedDelta = 0,
+                CooldownSuppressed = cooldownSuppressed,
+                NewTrustLevel = repScore.SellerTrustLevel.ToEnumString()
+            };
+        }
+
+        var (oldScore, newScore, appliedDelta) = repScore.ApplyScoreChange(TargetRole.Seller, diff);
+
+        var positiveDiff = (newPolarity == 1 ? 1 : 0) - (prevPolarity == 1 ? 1 : 0);
+        var negativeDiff = (newPolarity == -1 ? 1 : 0) - (prevPolarity == -1 ? 1 : 0);
+        repScore.SellerPositiveReviews = Math.Max(0, repScore.SellerPositiveReviews + positiveDiff);
+        repScore.SellerNegativeReviews = Math.Max(0, repScore.SellerNegativeReviews + negativeDiff);
+
+        var maxSeq = reviewLogs.Count > 0
+            ? reviewLogs.Max(l => ParseProductReviewSeq(l.ReferenceId, seqPrefix))
+            : 0;
+        var nextSeq = Math.Max(reviewLogs.Count, maxSeq) + 1;
+
+        var reason = diff > 0
+            ? ReputationChangeReason.PositiveReview
+            : (diff < 0 ? ReputationChangeReason.NegativeReview : ReputationChangeReason.ManualAdjustment);
+
+        _dbContext.ReputationLogs.Add(new ReputationLog
+        {
+            Id = Guid.NewGuid(),
+            UserId = request.SellerId,
+            TargetRole = TargetRole.Seller,
+            ChangeAmount = appliedDelta,
+            ScoreAfter = newScore,
+            Reason = reason,
+            ReferenceType = ReferenceType.Order,
+            ReferenceId = $"{seqPrefix}{nextSeq}",
+            PartnerUserId = request.BuyerId != Guid.Empty ? request.BuyerId : null,
+            Note = $"ProductReview|status={canonicalStatus}|rating={request.RatingStar}|pol={newPolarity}",
+            CreatedAt = now,
+            UpdatedAt = now
+        });
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        return new SyncProductReviewReputationResponse
+        {
+            SellerId = request.SellerId,
+            ReviewId = request.ReviewId,
+            PreviousScore = oldScore,
+            NewScore = newScore,
+            AppliedDelta = appliedDelta,
+            CooldownSuppressed = cooldownSuppressed,
+            NewTrustLevel = repScore.SellerTrustLevel.ToEnumString()
+        };
+    }
+
+    private static int ParseProductReviewSeq(string? referenceId, string seqPrefix)
+    {
+        if (string.IsNullOrEmpty(referenceId) || !referenceId.StartsWith(seqPrefix, StringComparison.Ordinal))
+        {
+            return 0;
+        }
+
+        return int.TryParse(referenceId.AsSpan(seqPrefix.Length), out var seq) ? seq : 0;
+    }
+
+    private static int ParsePolarityFromLog(ReputationLog? log)
+    {
+        if (log is null)
+        {
+            return 0;
+        }
+
+        if (!string.IsNullOrEmpty(log.Note))
+        {
+            if (log.Note.Contains("|pol=1", StringComparison.Ordinal)) return 1;
+            if (log.Note.Contains("|pol=-1", StringComparison.Ordinal)) return -1;
+            if (log.Note.Contains("|pol=0", StringComparison.Ordinal)) return 0;
+        }
+
+        return log.Reason == ReputationChangeReason.PositiveReview ? 1
+             : log.Reason == ReputationChangeReason.NegativeReview ? -1
+             : 0;
+    }
+
     public async Task<InternalPenaltyRevokeResponse> RevokeBuyerRefusalPenaltyAsync(
         InternalPenaltyRevokeRequest request,
         CancellationToken cancellationToken = default)
