@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using User.Application.Services.Admin;
 using User.Application.Services.Internal;
@@ -202,15 +203,19 @@ public sealed class InternalUsersController : ControllerBase
         return Ok(result);
     }
 
-    /// <summary>
-    /// [INT-07] Cộng điểm uy tín tự động khi hoàn tất đơn hàng (có bảo vệ Idempotency và chống cày điểm 7 ngày).
-    /// </summary>
+    /// <summary>Applies an idempotent reputation adjustment for a completed order or another recorded event.</summary>
     [HttpPost("reputation-adjust")]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(InternalReputationAdjustResponse))]
     public async Task<ActionResult<InternalReputationAdjustResponse>> ApplyInternalReputationAdjust(
         [FromBody] InternalReputationAdjustRequest request,
+        [FromServices] IConfiguration configuration,
         CancellationToken cancellationToken = default)
     {
+        if (InternalUserService.IsCompletedSubOrderReward(request) && ServiceKeyDenial(configuration) is { } denied)
+        {
+            return denied;
+        }
+
         _logger.LogInformation("[Internal ReputationAdjust] Adjusting reputation for UserId: '{UserId}', ReferenceId: '{RefId}'", request.UserId, request.ReferenceId);
         var result = await _internalUserService!.ApplyInternalReputationAdjustAsync(request, cancellationToken);
         return Ok(result);

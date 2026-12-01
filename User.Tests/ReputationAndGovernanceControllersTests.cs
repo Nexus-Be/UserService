@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using User.Api.Controllers;
 using User.Api.Controllers.Internal;
@@ -141,6 +142,27 @@ public sealed class ReputationAndGovernanceControllersTests
     }
 
     [Fact]
+    public async Task InternalUsersController_RejectsSubOrderRewardWithoutServiceKey()
+    {
+        var controller = new InternalUsersController(null, NullLogger<InternalUsersController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["InternalSecurity:ServiceKey"] = "test-key" })
+            .Build();
+
+        var result = await controller.ApplyInternalReputationAdjust(new InternalReputationAdjustRequest
+        {
+            UserId = Guid.NewGuid(),
+            PartnerUserId = Guid.NewGuid(),
+            ReferenceId = "SUB-20261201-ABC001"
+        }, configuration: configuration);
+
+        Assert.IsType<UnauthorizedResult>(result.Result);
+    }
+
+    [Fact]
     public async Task InternalUsersController_AllFiveEndpoints_Return200Ok()
     {
         using var dbContext = CreateInMemoryDbContext();
@@ -197,7 +219,7 @@ public sealed class ReputationAndGovernanceControllersTests
             Reason = ReputationChangeReason.OrderCompleted,
             ReferenceType = ReferenceType.Order,
             ReferenceId = "ORD-INT-1"
-        }, CancellationToken.None);
+        }, new ConfigurationBuilder().Build(), CancellationToken.None);
         Assert.IsType<OkObjectResult>(adjust.Result);
     }
 }

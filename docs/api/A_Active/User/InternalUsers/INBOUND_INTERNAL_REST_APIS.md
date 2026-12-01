@@ -109,7 +109,8 @@
 
 ### 5. `[POST] /api/v1/internal/users/reputation-adjust` (`INT-07`)
 - **Service gọi:** Order/Commerce Service
-- **Mô tả:** Cộng `+1` điểm uy tín cho `Buyer` hoặc `Seller` khi đơn hàng hoàn tất (`OrderCompleted`), có bảo vệ **Idempotency** theo `ReferenceId` và chống cày điểm **7-Day Anti-Farming Cooldown** theo cặp đối tác `(UserId, PartnerUserId, TargetRole)`.
+- **Mô tả:** Cộng `+1` điểm uy tín cho `Buyer` khi đơn con hoàn tất và cho `Seller` sau khi quyết toán thành công. Với `OrderCompleted`, `ReferenceType = Order`, mã đơn con `SUB-…` và đối tác giao dịch, yêu cầu phải được xác thực bằng khóa dịch vụ hiện có. Mỗi tài khoản chỉ được cộng một lần trên mỗi vai trò và mã đơn con. Quy tắc chờ 7 ngày vẫn áp dụng cho các khoản thưởng khác có đối tác.
+- **Lỗi xác thực thưởng đơn con:** HTTP `401 Unauthorized` khi khóa sai hoặc thiếu. HTTP `503 Service Unavailable` khi dịch vụ chưa cấu hình khóa.
 - **Request (`InternalReputationAdjustRequest`):**
   ```json
   {

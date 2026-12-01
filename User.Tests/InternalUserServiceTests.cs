@@ -212,6 +212,57 @@ public sealed class InternalUserServiceTests
         Assert.Equal(51, order2.NewScore);
     }
 
+    [Theory]
+    [InlineData(TargetRole.Buyer)]
+    [InlineData(TargetRole.Seller)]
+    public async Task ApplyInternalReputationAdjustAsync_RewardsEachSubOrderOnce(TargetRole targetRole)
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        using var cache = CreateMemoryCache();
+        var service = new InternalUserService(dbContext, cache, NullLogger<InternalUserService>.Instance);
+        var userId = Guid.NewGuid();
+        dbContext.Users.Add(new User
+        {
+            Id = userId,
+            Email = "sub-order@nexus.local",
+            PasswordHash = "hash",
+            FirstName = "Test",
+            LastName = "User",
+            Status = UserStatus.Active
+        });
+        dbContext.ReputationScores.Add(new ReputationScore
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            CurrentScore = 50,
+            SellerScore = 50
+        });
+        await dbContext.SaveChangesAsync();
+
+        var first = new InternalReputationAdjustRequest
+        {
+            UserId = userId,
+            TargetRole = targetRole,
+            PartnerUserId = Guid.NewGuid(),
+            ScoreDelta = 1,
+            Reason = ReputationChangeReason.OrderCompleted,
+            ReferenceType = ReferenceType.Order,
+            ReferenceId = "SUB-20261201-ABC001"
+        };
+        var second = first with { ReferenceId = "SUB-20261201-ABC002" };
+
+        Assert.Equal(1, (await service.ApplyInternalReputationAdjustAsync(first)).AppliedDelta);
+        var result = await service.ApplyInternalReputationAdjustAsync(second);
+        Assert.Equal(1, result.AppliedDelta);
+        Assert.Equal(52, result.NewScore);
+        Assert.False(result.CooldownSuppressed);
+
+        var retry = await service.ApplyInternalReputationAdjustAsync(second);
+        Assert.True(retry.IsDuplicate);
+        Assert.Equal(0, retry.AppliedDelta);
+        Assert.Equal(52, retry.NewScore);
+    }
+
     [Fact]
     public async Task CheckReputationAsync_WhenSellerProfileIsSuspendedOrPending_ReturnsNotEligible()
     {

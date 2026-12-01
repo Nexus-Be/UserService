@@ -591,6 +591,19 @@ public sealed class InternalUserService : IInternalUserService
         InternalReputationAdjustRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (IsCompletedSubOrderReward(request))
+        {
+            await using var rewardTransaction = await BeginRelationalTransactionAsync(cancellationToken);
+            await _dbContext.LockAuctionPaymentAsync(request.UserId, Guid.Empty, cancellationToken);
+            var reward = await ApplyReputationAdjustCoreAsync(request, cancellationToken);
+            if (rewardTransaction is not null)
+            {
+                await rewardTransaction.CommitAsync(cancellationToken);
+            }
+
+            return reward;
+        }
+
         if (request.Reason != ReputationChangeReason.BuyerRefusedDelivery)
         {
             return await ApplyReputationAdjustCoreAsync(request, cancellationToken);
@@ -759,6 +772,13 @@ public sealed class InternalUserService : IInternalUserService
     private async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> BeginRelationalTransactionAsync(CancellationToken cancellationToken) =>
         !string.Equals(_dbContext.Database.ProviderName, "Microsoft.EntityFrameworkCore.InMemory", StringComparison.OrdinalIgnoreCase) ? await _dbContext.Database.BeginTransactionAsync(cancellationToken) : null;
 
+    public static bool IsCompletedSubOrderReward(InternalReputationAdjustRequest request) =>
+        request.Reason == ReputationChangeReason.OrderCompleted &&
+        request.ReferenceType == ReferenceType.Order &&
+        request.ScoreDelta == 1 &&
+        request.PartnerUserId.HasValue &&
+        request.ReferenceId?.Trim().StartsWith("SUB-", StringComparison.OrdinalIgnoreCase) == true;
+
     private async Task<InternalReputationAdjustResponse> ApplyReputationAdjustCoreAsync(
         InternalReputationAdjustRequest request,
         CancellationToken cancellationToken)
@@ -814,7 +834,7 @@ public sealed class InternalUserService : IInternalUserService
         var cooldownSuppressed = false;
 
         // 2. 7-Day Anti-Farming Cooldown check for positive rewards between the same trading pair
-        if (effectiveDelta > 0 && request.PartnerUserId.HasValue)
+        if (effectiveDelta > 0 && request.PartnerUserId.HasValue && !IsCompletedSubOrderReward(request))
         {
             var cooldownDays = await GetThresholdScoreAsync("ANTI_FARMING_COOLDOWN_DAYS", ReputationRules.AntiFarmingCooldownDays, cancellationToken);
             var cutoff = now.AddDays(-cooldownDays);
