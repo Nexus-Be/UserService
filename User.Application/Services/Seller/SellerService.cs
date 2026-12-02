@@ -176,11 +176,12 @@ public sealed class SellerService : ISellerService
             throw new DomainException("SELLER_SUSPENDED", "Your seller profile is currently suspended and cannot re-register.", 403);
         }
 
-        // 4. Check reputation threshold (>= 50)
-        if (user.ReputationScore != null && user.ReputationScore.CurrentScore < 50)
+        // 4. Check reputation threshold (configured via SELLER_MIN_REPUTATION_REGISTER, default 50)
+        var minRegisterScore = await SellerReputationConfig.GetMinRegisterScoreAsync(_dbContext, cancellationToken);
+        if (user.ReputationScore != null && user.ReputationScore.CurrentScore < minRegisterScore)
         {
-            _logger.LogWarning("[SELLER ONBOARDING] User '{UserId}' reputation score ({Score}) is below 50.", userId, user.ReputationScore.CurrentScore);
-            throw new DomainException("REPUTATION_TOO_LOW", "User reputation score must be at least 50 to register as a seller.");
+            _logger.LogWarning("[SELLER ONBOARDING] User '{UserId}' reputation score ({Score}) is below {MinScore}.", userId, user.ReputationScore.CurrentScore, minRegisterScore);
+            throw new DomainException("REPUTATION_TOO_LOW", $"User reputation score must be at least {minRegisterScore} to register as a seller.");
         }
 
         // 5. Check duplicate shop name in DB
@@ -790,9 +791,10 @@ public sealed class SellerService : ISellerService
             throw new DomainException("USER_NOT_ACTIVE", "User account must be active to approve seller registration.");
         }
 
-        if (user.ReputationScore != null && user.ReputationScore.CurrentScore < 50)
+        var minRegisterScore = await SellerReputationConfig.GetMinRegisterScoreAsync(_dbContext, cancellationToken);
+        if (user.ReputationScore != null && user.ReputationScore.CurrentScore < minRegisterScore)
         {
-            throw new DomainException("REPUTATION_TOO_LOW", "User reputation score is below the required threshold (50).");
+            throw new DomainException("REPUTATION_TOO_LOW", $"User reputation score is below the required threshold ({minRegisterScore}).");
         }
 
         // PHA 2: DOWNSTREAM-FIRST — Call FulfillmentService to create warehouse BEFORE local DB commit
@@ -845,19 +847,22 @@ public sealed class SellerService : ISellerService
                 userId: reviewerId?.ToString());
         }
 
-        // 2. Update SellerProfile status and initialize isolated SellerScore (50 - Standard)
+        // 2. Update SellerProfile status and initialize isolated SellerScore from DEFAULT_SELLER_REPUTATION_SCORE (default 50)
         sellerProfile.Status = SellerProfileStatus.Approved;
         sellerProfile.ReviewedBy = reviewerId;
         sellerProfile.ReviewedAt = DateTimeOffset.UtcNow;
         sellerProfile.UpdatedAt = DateTimeOffset.UtcNow;
 
+        var defaultSellerScore = await SellerReputationConfig.GetDefaultSellerScoreAsync(_dbContext, cancellationToken);
         if (user.ReputationScore != null)
         {
-            user.ReputationScore.InitializeSellerScore();
+            user.ReputationScore.InitializeSellerScore(defaultSellerScore);
         }
         else
         {
-            _dbContext.ReputationScores.Add(ReputationScore.CreateDefault(user.Id));
+            var reputation = await InitialBuyerReputation.CreateAsync(_dbContext, user.Id, cancellationToken);
+            reputation.InitializeSellerScore(defaultSellerScore);
+            _dbContext.ReputationScores.Add(reputation);
         }
 
         // 3. Record audit log

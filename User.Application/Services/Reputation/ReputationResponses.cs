@@ -63,10 +63,12 @@ public sealed record ReputationPolicyResponse
 {
     public bool EnforcementEnabled { get; init; }
     public int InitialScore { get; init; }
+    public int InitialSellerScore { get; init; }
     public int MinScore { get; init; }
     public int MaxScore { get; init; }
     public int MinScoreToBid { get; init; }
     public int MinScoreToSell { get; init; }
+    public int MinScoreToRegisterSeller { get; init; }
     public int PaymentTimeoutPenalty { get; init; }
     public int SellerCancelPenalty { get; init; }
     public int OrderCompletedReward { get; init; }

@@ -2021,4 +2021,172 @@ public sealed class SellerServiceTests
         Assert.Equal("Suspended", result.Status);
         Assert.Equal("CONTACT_SUPPORT_OR_CHECK_PENALTIES", result.NextStep);
     }
+
+    [Fact]
+    public async Task RegisterSellerAsync_RespectsConfiguredMinRegisterScore()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var userId = Guid.NewGuid();
+        dbContext.Users.Add(new Domain.Entities.User
+        {
+            Id = userId,
+            Email = "dynamicthreshold@nexus.local",
+            PasswordHash = "hash",
+            FirstName = "Dynamic",
+            LastName = "Threshold",
+            Status = UserStatus.Active
+        });
+        dbContext.ReputationScores.Add(new ReputationScore
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            CurrentScore = 55
+        });
+        dbContext.SystemConfigs.Add(new SystemConfig
+        {
+            Id = Guid.NewGuid(),
+            ConfigKey = "SELLER_MIN_REPUTATION_REGISTER",
+            ConfigValue = "60",
+            DataType = ConfigDataType.Int,
+            MinValue = 0,
+            MaxValue = 100
+        });
+        await dbContext.SaveChangesAsync();
+
+        var service = CreateSellerService(dbContext);
+        var dto = new CreateSellerRegistrationDto
+        {
+            ShopName = "Threshold Shop",
+            BusinessEmail = "threshold@test.com",
+            Hotline = "0901234567",
+            IdentityCardNumber = "0123456789",
+            PickupAddress = "123 Street",
+            ProvinceId = 1,
+            DistrictId = 1,
+            WardCode = "01"
+        };
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            service.RegisterSellerAsync(userId, dto, CancellationToken.None));
+
+        Assert.Equal("REPUTATION_TOO_LOW", ex.ErrorCode);
+    }
+
+    [Fact]
+    public async Task ApproveSellerRegistrationAsync_InitializesSellerScoreFromConfiguredDefault()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var userId = Guid.NewGuid();
+        var registrationId = Guid.NewGuid();
+        var reviewerId = Guid.NewGuid();
+
+        dbContext.Users.Add(new Domain.Entities.User
+        {
+            Id = userId,
+            Email = "sellerconfig@nexus.local",
+            PasswordHash = "hash",
+            FirstName = "Seller",
+            LastName = "Config",
+            Status = UserStatus.Active
+        });
+        dbContext.ReputationScores.Add(new ReputationScore
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            CurrentScore = 55,
+            SellerScore = 50,
+            SellerTrustLevel = TrustLevel.Standard
+        });
+        dbContext.SellerProfiles.Add(new SellerProfile
+        {
+            Id = registrationId,
+            UserId = userId,
+            ShopName = "Configured Seller Shop",
+            BusinessEmail = "configured@nexus.local",
+            PickupAddress = "100 Main St",
+            ProvinceId = 1,
+            DistrictId = 1,
+            WardCode = "W1",
+            Hotline = "0901234567",
+            Status = SellerProfileStatus.Pending
+        });
+        dbContext.SystemConfigs.Add(new SystemConfig
+        {
+            Id = Guid.NewGuid(),
+            ConfigKey = "DEFAULT_SELLER_REPUTATION_SCORE",
+            ConfigValue = "75",
+            DataType = ConfigDataType.Int,
+            MinValue = 0,
+            MaxValue = 100
+        });
+        await dbContext.SaveChangesAsync();
+
+        var service = CreateSellerService(dbContext);
+        await service.ApproveSellerRegistrationAsync(registrationId, reviewerId, null, CancellationToken.None);
+
+        var rep = await dbContext.ReputationScores.SingleAsync(r => r.UserId == userId);
+        Assert.Equal(55, rep.CurrentScore);
+        Assert.Equal(75, rep.SellerScore);
+        Assert.Equal(TrustLevel.Good, rep.SellerTrustLevel);
+    }
+
+    [Fact]
+    public async Task ApproveSellerRegistrationAsync_WhenReputationScoreMissing_InitializesBothTracksFromConfigs()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var userId = Guid.NewGuid();
+        var registrationId = Guid.NewGuid();
+        var reviewerId = Guid.NewGuid();
+
+        dbContext.Users.Add(new Domain.Entities.User
+        {
+            Id = userId,
+            Email = "noscore@nexus.local",
+            PasswordHash = "hash",
+            FirstName = "No",
+            LastName = "Score",
+            Status = UserStatus.Active
+        });
+        dbContext.SellerProfiles.Add(new SellerProfile
+        {
+            Id = registrationId,
+            UserId = userId,
+            ShopName = "No Score Shop",
+            BusinessEmail = "noscore@nexus.local",
+            PickupAddress = "200 Main St",
+            ProvinceId = 1,
+            DistrictId = 1,
+            WardCode = "W1",
+            Hotline = "0901234568",
+            Status = SellerProfileStatus.Pending
+        });
+        dbContext.SystemConfigs.AddRange(
+            new SystemConfig
+            {
+                Id = Guid.NewGuid(),
+                ConfigKey = "DEFAULT_REPUTATION_SCORE",
+                ConfigValue = "55",
+                DataType = ConfigDataType.Int,
+                MinValue = 0,
+                MaxValue = 100
+            },
+            new SystemConfig
+            {
+                Id = Guid.NewGuid(),
+                ConfigKey = "DEFAULT_SELLER_REPUTATION_SCORE",
+                ConfigValue = "80",
+                DataType = ConfigDataType.Int,
+                MinValue = 0,
+                MaxValue = 100
+            });
+        await dbContext.SaveChangesAsync();
+
+        var service = CreateSellerService(dbContext);
+        await service.ApproveSellerRegistrationAsync(registrationId, reviewerId, null, CancellationToken.None);
+
+        var rep = await dbContext.ReputationScores.SingleAsync(r => r.UserId == userId);
+        Assert.Equal(55, rep.CurrentScore);
+        Assert.Equal(80, rep.SellerScore);
+        Assert.Equal(TrustLevel.Good, rep.SellerTrustLevel);
+    }
 }
