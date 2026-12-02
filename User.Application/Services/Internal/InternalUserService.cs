@@ -92,6 +92,8 @@ public sealed class InternalUserService : IInternalUserService
             request.UserId,
             request.EffectiveAction);
 
+        var minRequiredScore = await GetThresholdScoreAsync(CreateAuctionMinScoreConfigKey, ReputationRules.DefaultMinScoreToSell, cancellationToken);
+
         var user = await _dbContext.Users
             .AsNoTracking()
             .IgnoreQueryFilters()
@@ -108,6 +110,7 @@ public sealed class InternalUserService : IInternalUserService
                 IsApprovedSeller = false,
                 UserStatus = "NotFound",
                 CurrentScore = 0,
+                MinRequiredScore = minRequiredScore,
                 TrustLevel = TrustLevel.Untrusted.ToEnumString(),
                 FailureReason = "USER_NOT_FOUND"
             };
@@ -127,6 +130,7 @@ public sealed class InternalUserService : IInternalUserService
                 IsApprovedSeller = false,
                 UserStatus = UserStatus.Deleted.ToEnumString(),
                 CurrentScore = currentScore,
+                MinRequiredScore = minRequiredScore,
                 TrustLevel = trustLevel,
                 FailureReason = "USER_DELETED"
             };
@@ -141,6 +145,7 @@ public sealed class InternalUserService : IInternalUserService
                 IsApprovedSeller = false,
                 UserStatus = UserStatus.Banned.ToEnumString(),
                 CurrentScore = currentScore,
+                MinRequiredScore = minRequiredScore,
                 TrustLevel = trustLevel,
                 FailureReason = "ACCOUNT_BANNED"
             };
@@ -155,6 +160,7 @@ public sealed class InternalUserService : IInternalUserService
                 IsApprovedSeller = false,
                 UserStatus = user.Status.ToEnumString(),
                 CurrentScore = currentScore,
+                MinRequiredScore = minRequiredScore,
                 TrustLevel = trustLevel,
                 FailureReason = "ACCOUNT_INACTIVE"
             };
@@ -169,6 +175,7 @@ public sealed class InternalUserService : IInternalUserService
                 IsApprovedSeller = false,
                 UserStatus = user.Status.ToEnumString(),
                 CurrentScore = currentScore,
+                MinRequiredScore = minRequiredScore,
                 TrustLevel = trustLevel,
                 FailureReason = "SELLER_NOT_APPROVED"
             };
@@ -192,6 +199,7 @@ public sealed class InternalUserService : IInternalUserService
                 IsApprovedSeller = true,
                 UserStatus = user.Status.ToEnumString(),
                 CurrentScore = currentScore,
+                MinRequiredScore = minRequiredScore,
                 TrustLevel = trustLevel,
                 FailureReason = "ACCOUNT_BANNED"
             };
@@ -206,12 +214,12 @@ public sealed class InternalUserService : IInternalUserService
                 IsApprovedSeller = true,
                 UserStatus = user.Status.ToEnumString(),
                 CurrentScore = currentScore,
+                MinRequiredScore = minRequiredScore,
                 TrustLevel = trustLevel,
                 FailureReason = "ACCOUNT_RESTRICTED"
             };
         }
 
-        var minRequiredScore = await GetThresholdScoreAsync(CreateAuctionMinScoreConfigKey, ReputationRules.DefaultMinScoreToSell, cancellationToken);
         if (currentScore < minRequiredScore)
         {
             return new CheckReputationResponse
@@ -221,6 +229,7 @@ public sealed class InternalUserService : IInternalUserService
                 IsApprovedSeller = true,
                 UserStatus = user.Status.ToEnumString(),
                 CurrentScore = currentScore,
+                MinRequiredScore = minRequiredScore,
                 TrustLevel = trustLevel,
                 FailureReason = "REPUTATION_TOO_LOW"
             };
@@ -233,6 +242,7 @@ public sealed class InternalUserService : IInternalUserService
             IsApprovedSeller = true,
             UserStatus = "Active",
             CurrentScore = currentScore,
+            MinRequiredScore = minRequiredScore,
             TrustLevel = trustLevel,
             FailureReason = null
         };

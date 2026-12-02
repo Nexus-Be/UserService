@@ -12,6 +12,7 @@ public sealed record CheckReputationResponse
     public bool IsApprovedSeller { get; init; }
     public string? UserStatus { get; init; }
     public int CurrentScore { get; init; }
+    public int MinRequiredScore { get; init; }
     public string TrustLevel { get; init; } = string.Empty;
     public string? FailureReason { get; init; }
 }
