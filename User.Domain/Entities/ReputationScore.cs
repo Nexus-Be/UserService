@@ -38,10 +38,11 @@ public class ReputationScore : BaseEntity<Guid>
         };
     }
 
-    public void InitializeSellerScore()
+    public void InitializeSellerScore(int initialScore = ReputationRules.DefaultInitialScore)
     {
-        SellerScore = ReputationRules.DefaultInitialScore;
-        SellerTrustLevel = TrustLevel.Standard;
+        var clamped = ReputationRules.ClampScore(0, initialScore);
+        SellerScore = clamped;
+        SellerTrustLevel = ReputationRules.CalculateTrustLevel(clamped);
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 

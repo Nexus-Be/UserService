@@ -206,8 +206,14 @@ public sealed class ReputationService : IReputationService
             || parsedEnf;
 
         var initialScore = InitialBuyerReputation.ParseScore(configs.GetValueOrDefault(InitialBuyerReputation.ConfigKey));
+        var initialSellerScore = SellerReputationConfig.ParseScore(
+            configs.GetValueOrDefault(SellerReputationConfig.DefaultSellerScoreConfigKey),
+            ReputationRules.DefaultInitialScore);
         var minBid = ParseConfigInt(configs, "AUCTION_MIN_REPUTATION_BID", ReputationRules.DefaultMinScoreToBid);
         var minSell = ParseConfigInt(configs, "AUCTION_MIN_REPUTATION_CREATE", ReputationRules.DefaultMinScoreToSell);
+        var minRegisterSeller = SellerReputationConfig.ParseScore(
+            configs.GetValueOrDefault(SellerReputationConfig.MinRegisterScoreConfigKey),
+            ReputationRules.DefaultMinScoreToRegisterSeller);
         var paymentTimeout = ParseConfigInt(configs, "PAYMENT_TIMEOUT_PENALTY_SCORE", Math.Abs(ReputationRules.PaymentTimeoutPenalty));
         var sellerCancel = ParseConfigInt(configs, "SELLER_CANCEL_PENALTY_SCORE", Math.Abs(ReputationRules.SellerCancelPenalty));
         var orderCompletedReward = ParseConfigInt(configs, "ORDER_COMPLETED_REWARD_SCORE", ReputationRules.OrderCompletedReward);
@@ -226,10 +232,12 @@ public sealed class ReputationService : IReputationService
         {
             EnforcementEnabled = enforcementEnabled,
             InitialScore = initialScore,
+            InitialSellerScore = initialSellerScore,
             MinScore = ReputationRules.MinScore,
             MaxScore = ReputationRules.MaxScore,
             MinScoreToBid = minBid,
             MinScoreToSell = minSell,
+            MinScoreToRegisterSeller = minRegisterSeller,
             PaymentTimeoutPenalty = -Math.Abs(paymentTimeout),
             SellerCancelPenalty = -Math.Abs(sellerCancel),
             OrderCompletedReward = Math.Abs(orderCompletedReward),

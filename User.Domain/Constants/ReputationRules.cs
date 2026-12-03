@@ -11,6 +11,7 @@ public static class ReputationRules
 
     public const int DefaultMinScoreToBid = 40;
     public const int DefaultMinScoreToSell = 50;
+    public const int DefaultMinScoreToRegisterSeller = 50;
 
     public const int PaymentTimeoutPenalty = -10;
     public const int SellerCancelPenalty = -5;
